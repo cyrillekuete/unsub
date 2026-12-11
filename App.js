@@ -276,7 +276,7 @@ function HomeScreen() {
     intensity: interpolate(
       scrollOffset.value,
       [56 * scale, 108 * scale, 190 * scale],
-      [0, 22, 48],
+      [1, 22, 48],
       Extrapolation.CLAMP,
     ),
   }), [scale]);
