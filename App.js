@@ -343,7 +343,14 @@ function AddSubscriptionModal({ visible, onClose, onAdd }) {
 }
 
 function PlaceholderPage({ name, onBack }) {
-  return <View style={styles.placeholderPage}><Pressable onPress={onBack} style={styles.backButton}><Text style={styles.backText}>‹  Home</Text></Pressable><Text style={styles.placeholderTitle}>{name}</Text><Text style={styles.placeholderCopy}>Your subscriptions at a glance.</Text></View>;
+  return <View style={styles.placeholderPage}>
+    <Pressable onPress={onBack} style={styles.backButton}><Text style={styles.backText}>‹  Home</Text></Pressable>
+    {name === 'Notifications' && <View style={styles.notificationStateIcon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <HeaderSvgIcon source={require('./assets/notification-focused.svg')} size={24} />
+    </View>}
+    <Text style={styles.placeholderTitle}>{name}</Text>
+    <Text style={styles.placeholderCopy}>Your subscriptions at a glance.</Text>
+  </View>;
 }
 
 function HomeScreen() {
@@ -471,9 +478,9 @@ function HomeScreen() {
 
 function BottomNavigation({ tab, onTab, onAdd, scale, blurTarget }) {
   const navItems = [
-    { name: 'Home', icon: require('./assets/home-04.svg') },
-    { name: 'Calendar', icon: require('./assets/calendar-nav.svg') },
-    { name: 'Profile', glyph: '◉' },
+    { name: 'Home', icon: require('./assets/home-04.svg'), focusedIcon: require('./assets/home-focused.svg') },
+    { name: 'Calendar', icon: require('./assets/calendar-nav.svg'), focusedIcon: require('./assets/calendar-focused.svg') },
+    { name: 'Profile', icon: require('./assets/user-profile.svg'), focusedIcon: require('./assets/user-profile-focused.svg') },
   ];
   return <View style={[styles.bottomDock, { paddingHorizontal: 16 * scale, paddingBottom: 8 * scale, gap: 8 * scale }]}>
     {blurTarget && (Platform.OS === 'web'
@@ -494,7 +501,7 @@ function BottomNavigation({ tab, onTab, onAdd, scale, blurTarget }) {
       </View>
     </MaskedView>)}
     <View style={[styles.tabBar, blurTarget && styles.tabBarTranslucent]}>
-      {navItems.map(({ name, icon, glyph }) => <Pressable accessibilityRole="button" accessibilityLabel={name} accessibilityState={{ selected: tab === name }} key={name} onPress={() => onTab(name)} style={[styles.navItem, tab === name && styles.navItemActive]}>{icon ? <HeaderSvgIcon source={icon} size={25 * scale} /> : <Text style={[styles.navIcon, { fontSize: 25 * scale }]}>{glyph}</Text>}{tab === name && <Text style={[styles.navLabel, { fontSize: 16 * scale }]}>{name}</Text>}</Pressable>)}
+      {navItems.map(({ name, icon, focusedIcon }) => <Pressable accessibilityRole="button" accessibilityLabel={name} accessibilityState={{ selected: tab === name }} key={name} onPress={() => onTab(name)} style={[styles.navItem, tab === name && styles.navItemActive]}><HeaderSvgIcon source={tab === name ? focusedIcon : icon} size={25 * scale} />{tab === name && <Text style={[styles.navLabel, { fontSize: 16 * scale }]}>{name}</Text>}</Pressable>)}
     </View>
     <Pressable accessibilityRole="button" accessibilityLabel="Add" onPress={onAdd} style={[styles.addButton, { minWidth: 96 * scale }]}><HeaderSvgIcon source={require('./assets/add-circle-half-dot.svg')} size={25 * scale} /><Text style={[styles.addLabel, { fontSize: 16 * scale }]}>Add</Text></Pressable>
   </View>;
@@ -514,5 +521,5 @@ const styles = StyleSheet.create({
   whiteSection: { backgroundColor: '#fff', borderRadius: 20, borderWidth: 1, borderColor: '#ddd', padding: 16, gap: 12 }, whiteHeading: { fontFamily: FONT_FAMILY, flex: 1, color: '#111', fontSize: 21, fontWeight: '600', letterSpacing: -0.5 }, lightCircle: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#f6f6f6', alignItems: 'center', justifyContent: 'center' }, chevronRight: { color: '#080808', fontSize: 32, lineHeight: 36 }, carouselContent: { gap: 8, paddingRight: 6 }, carouselCard: { width: 102, height: 126, borderRadius: 8, borderWidth: 1, borderColor: '#f0f0f0', backgroundColor: '#fafafa', alignItems: 'center', justifyContent: 'center', padding: 8, gap: 2 }, carouselName: { fontFamily: FONT_FAMILY, color: '#070707', fontSize: 16, fontWeight: '600', marginTop: 1 }, carouselAmount: { fontFamily: FONT_FAMILY, color: '#5f5f5f', fontSize: 14 }, carouselRenewal: { fontFamily: FONT_FAMILY, color: '#4015a3', fontSize: 12, textAlign: 'center' }, renewalList: { gap: 9 }, renewalRow: { minHeight: 78, backgroundColor: '#f7f7f7', borderRadius: 8, padding: 10, flexDirection: 'row', alignItems: 'center', gap: 12 }, renewalCopy: { flex: 1, minWidth: 0 }, renewalName: { fontFamily: FONT_FAMILY, color: '#111', fontSize: 20, fontWeight: '500', letterSpacing: -0.5 }, renewalDetail: { fontFamily: FONT_FAMILY, color: '#646464', fontSize: 16, marginTop: 5 }, renewalCost: { alignItems: 'flex-end' }, renewalAmount: { fontFamily: FONT_FAMILY, color: '#111', fontSize: 20, fontWeight: '500' }, renewalCadence: { fontFamily: FONT_FAMILY, color: '#666', fontSize: 15, marginTop: 5 },
   bottomDock: { position: 'absolute', left: 0, right: 0, bottom: 4, flexDirection: 'row', alignItems: 'center' }, bottomDockBlur: { position: 'absolute', left: 0, right: 0, top: -58, bottom: -8 }, tabBar: { flex: 1, minHeight: 72, borderRadius: 25, backgroundColor: '#fff', padding: 5, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, tabBarTranslucent: { backgroundColor: 'rgba(255,255,255,0.48)' }, navItem: { flex: 1, height: 62, borderRadius: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 }, navItemActive: { backgroundColor: 'rgba(222,222,222,0.84)', flex: 1.35 }, navIcon: { color: '#10182d' }, navLabel: { fontFamily: FONT_FAMILY, color: '#080808', fontWeight: '500' }, addButton: { minHeight: 72, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: '#100323', borderRadius: 22, paddingHorizontal: 12 }, addIcon: { color: '#fff', lineHeight: 40 }, addLabel: { fontFamily: FONT_FAMILY, color: '#fff', fontWeight: '500' },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' }, modalCard: { backgroundColor: '#fff', borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 22, paddingBottom: 34, gap: 12 }, modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }, modalTitle: { fontFamily: FONT_FAMILY, fontSize: 24, fontWeight: '600', color: '#111' }, modalClose: { color: '#555', fontSize: 32 }, input: { fontFamily: FONT_FAMILY, minHeight: 50, borderRadius: 13, paddingHorizontal: 14, backgroundColor: '#f3f3f3', color: '#111', fontSize: 16 }, saveButton: { minHeight: 52, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: '#15052e', marginTop: 4 }, saveButtonText: { fontFamily: FONT_FAMILY, color: '#fff', fontSize: 17, fontWeight: '600' },
-  placeholderPage: { flex: 1, padding: 24, justifyContent: 'center' }, backButton: { position: 'absolute', left: 24, top: 18 }, backText: { color: '#fff', fontSize: 18 }, placeholderTitle: { fontFamily: FONT_FAMILY, color: '#fff', fontSize: 34, fontWeight: '700' }, placeholderCopy: { fontFamily: FONT_FAMILY, color: '#ddd', fontSize: 17, marginTop: 10 },
+  placeholderPage: { flex: 1, padding: 24, justifyContent: 'center' }, backButton: { position: 'absolute', left: 24, top: 18 }, notificationStateIcon: { position: 'absolute', right: 24, top: 18, width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.92)', alignItems: 'center', justifyContent: 'center' }, backText: { color: '#fff', fontSize: 18 }, placeholderTitle: { fontFamily: FONT_FAMILY, color: '#fff', fontSize: 34, fontWeight: '700' }, placeholderCopy: { fontFamily: FONT_FAMILY, color: '#ddd', fontSize: 17, marginTop: 10 },
 });
