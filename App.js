@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Modal,
+  PanResponder,
   Platform,
   Pressable,
   ScrollView,
@@ -21,6 +22,7 @@ import Reanimated, { Easing, Extrapolation, FadeIn, FadeInDown, FadeOut, cancelA
 import Artwork from './components/Artwork';
 import HeaderSvgIcon from './components/HeaderSvgIcon';
 import SquircleSurface from './components/SquircleSurface';
+import LoginScreen from './components/LoginScreen';
 
 const BRAND_MARKS = {
   claude: require('./assets/brand-logos/claude.svg'),
@@ -60,13 +62,19 @@ const PAGES = [
   { title: 'Take control.\nKeep more.', subtitle: 'Find subscriptions you no longer need and let them go.' },
 ];
 
-const INITIAL_SUBSCRIPTIONS = [
-  { name: 'Spotify', amount: '$45', detail: 'Renews in 6 days', cadence: 'Yearly', mark: 'spotify', color: '#1ed760' },
-  { name: 'Claude AI', amount: '$20', detail: 'Renews in 8 days', cadence: 'Monthly', mark: 'claude', color: '#df7957' },
-  { name: 'ChatGPT', amount: '$20', detail: 'Renews in 12 days', cadence: 'Monthly', mark: 'chatgpt', color: '#10a983' },
-  { name: 'Amazon Prime', amount: '$15', detail: 'Renews in 18 days', cadence: 'Monthly', mark: 'amazonprime', color: '#0779ff' },
-  { name: 'Netflix', amount: '$16', detail: 'Renews in 22 days', cadence: 'Monthly', mark: 'netflix', color: '#e50914' },
-];
+const addDays = (date, days) => { const next = new Date(date); next.setDate(next.getDate() + days); return next; };
+const dateKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+const parseDateKey = (value) => { const [year, month, day] = value.split('-').map(Number); const date = new Date(year, month - 1, day); return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day ? date : null; };
+const INITIAL_SUBSCRIPTIONS = (() => {
+  const today = new Date();
+  return [
+    { name: 'Spotify', amount: '$45', detail: 'Renews in 6 days', cadence: 'Yearly', mark: 'spotify', color: '#1ed760', dueDate: dateKey(addDays(today, 6)) },
+    { name: 'Claude AI', amount: '$20', detail: 'Renews in 8 days', cadence: 'Monthly', mark: 'claude', color: '#df7957', dueDate: dateKey(addDays(today, 8)) },
+    { name: 'ChatGPT', amount: '$20', detail: 'Renews in 12 days', cadence: 'Monthly', mark: 'chatgpt', color: '#10a983', dueDate: dateKey(addDays(today, 12)) },
+    { name: 'Amazon Prime', amount: '$15', detail: 'Renews in 18 days', cadence: 'Monthly', mark: 'amazonprime', color: '#0779ff', dueDate: dateKey(addDays(today, 18)) },
+    { name: 'Netflix', amount: '$16', detail: 'Renews in 22 days', cadence: 'Monthly', mark: 'netflix', color: '#e50914', dueDate: dateKey(addDays(today, 22)) },
+  ];
+})();
 
 // Every onboarding coordinate below is measured against the 402 x 874
 // reference frame so the screen matches the design 1:1.
@@ -124,7 +132,7 @@ function PageCopy({ item, index, progress, active }) {
   );
 }
 
-function OnboardingScreen({ onFinish }) {
+function OnboardingScreen({ onFinish, onLogin }) {
   const { width, height } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
   const [page, setPage] = useState(0);
@@ -215,7 +223,7 @@ function OnboardingScreen({ onFinish }) {
           </Reanimated.View>
           <Reanimated.View entering={FadeInDown.delay(850).duration(700).easing(ENTER_EASING)}>
             <Pressable accessibilityRole="button" hitSlop={{ top: 12, bottom: 12, left: 24, right: 24 }}
-              onPress={() => setNotice('Your login flow starts here.')} style={styles.loginButton}>
+              onPress={onLogin} style={styles.loginButton}>
               <Text style={styles.loginText}>Already signed up? <Text style={styles.loginStrong}>Log in</Text></Text>
             </Pressable>
           </Reanimated.View>
@@ -320,15 +328,141 @@ function RenewalSection({ subscriptions, onOpen }) {
   );
 }
 
+function CalendarPage({ subscriptions, selectedDate, onSelectDate, onAdd, blurTarget, onScroll, compactHeader, compactHeaderProgress, headerBlurProps, insets, scale }) {
+  const { height } = useWindowDimensions();
+  const [expanded, setExpanded] = useState(false);
+  const weekStart = new Date(selectedDate);
+  const mondayOffset = (weekStart.getDay() + 6) % 7;
+  weekStart.setDate(weekStart.getDate() - mondayOffset);
+  const week = Array.from({ length: 7 }, (_, index) => addDays(weekStart, index));
+  const dayKey = dateKey(selectedDate);
+  const events = subscriptions.filter((item) => item.dueDate === dayKey);
+  const moveDay = (amount) => onSelectDate(addDays(selectedDate, amount));
+  const monthStart = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
+  const monthOffset = (monthStart.getDay() + 6) % 7;
+  const gridStart = addDays(monthStart, -monthOffset);
+  const monthRowCount = Math.ceil((monthOffset + new Date(selectedDate.getFullYear(), selectedDate.getMonth() + 1, 0).getDate()) / 7);
+  const monthDays = Array.from({ length: monthRowCount * 7 }, (_, index) => addDays(gridStart, index));
+  const dayTitle = selectedDate.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric' });
+  const headerDate = selectedDate.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'long' });
+  const datePanResponder = useRef(PanResponder.create({
+    onMoveShouldSetPanResponder: (_, gesture) => gesture.dy > 12 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+    onPanResponderRelease: (_, gesture) => { if (gesture.dy > 36) setExpanded(true); },
+  })).current;
+  const handlePanResponder = useRef(PanResponder.create({
+    onMoveShouldSetPanResponder: (_, gesture) => gesture.dy < -10 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+    onPanResponderRelease: (_, gesture) => { if (gesture.dy < -22) setExpanded(false); },
+  })).current;
+  const toggleExpanded = () => setExpanded((value) => !value);
+  return (
+    <View style={styles.calendarPageRoot}>
+      <BlurTargetView ref={blurTarget} style={styles.calendarBlurTarget}>
+      <SafeAreaView edges={['top']} style={styles.calendarSafe}>
+      <Reanimated.ScrollView contentContainerStyle={[styles.calendarScrollContent, { paddingBottom: 132 * scale }]} showsVerticalScrollIndicator={false} scrollEventThrottle={16} onScroll={onScroll}>
+      <View style={styles.calendarTop}>
+        <Pressable accessibilityRole="button" accessibilityLabel={expanded ? 'Collapse month calendar' : 'Expand month calendar'} accessibilityState={{ expanded }} onPress={toggleExpanded} style={styles.calendarMonthButton}>
+          <Text style={styles.calendarMonth}>{headerDate}</Text><Text style={styles.calendarMonthChevron}>{expanded ? '⌃' : '⌄'}</Text>
+        </Pressable>
+        <View style={styles.calendarTopActions}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Go to today" onPress={() => onSelectDate(new Date())} style={styles.calendarTopIcon}><HeaderSvgIcon source={require('./assets/calendar-01.svg')} size={25} /></Pressable>
+        </View>
+      </View>
+      <View {...(!expanded ? datePanResponder.panHandlers : {})} style={styles.calendarDateArea}>
+        {expanded ? <View style={styles.monthGrid}>
+          <View style={styles.monthWeekdays}>{['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((label, index) => <Text key={`${label}-${index}`} style={styles.monthWeekday}>{label}</Text>)}</View>
+          {Array.from({ length: monthRowCount }, (_, row) => <View key={row} style={styles.monthWeek}>
+            {monthDays.slice(row * 7, row * 7 + 7).map((date) => {
+              const key = dateKey(date);
+              const selected = key === dayKey;
+              const inMonth = date.getMonth() === selectedDate.getMonth();
+              const hasRenewal = subscriptions.some((item) => item.dueDate === key);
+              return <Pressable key={key} accessibilityRole="button" accessibilityLabel={date.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })} accessibilityState={{ selected }} onPress={() => onSelectDate(date)} style={styles.monthDayCell}>
+                <View style={[styles.monthDayCircle, selected && styles.monthDayCircleSelected]}><Text style={[styles.monthDayText, !inMonth && styles.monthDayOutside, selected && styles.monthDayTextSelected]}>{date.getDate()}</Text></View>
+                {hasRenewal && <View style={[styles.monthDot, selected && styles.monthDotSelected]} />}
+              </Pressable>;
+            })}
+          </View>)}
+        </View> : <View style={styles.weekStrip}>
+          {week.map((date) => {
+            const key = dateKey(date);
+            const selected = key === dayKey;
+            const hasRenewal = subscriptions.some((item) => item.dueDate === key);
+            return <Pressable key={key} accessibilityRole="button" accessibilityLabel={date.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })} accessibilityState={{ selected }} onPress={() => onSelectDate(date)} style={styles.weekCell}>
+              <Text style={styles.weekLabel}>{date.toLocaleDateString(undefined, { weekday: 'short' }).slice(0, 1)}</Text>
+              <View style={[styles.weekDay, selected && styles.weekDaySelected]}><Text style={[styles.weekDayText, selected && styles.weekDayTextSelected]}>{date.getDate()}</Text></View>
+              {hasRenewal && <View style={[styles.weekDot, selected && styles.weekDotSelected]} />}
+            </Pressable>;
+          })}
+        </View>}
+      </View>
+      {expanded && <View {...handlePanResponder.panHandlers} style={styles.calendarGrabberArea}><View style={styles.calendarGrabber} /></View>}
+      <View style={[styles.calendarPanel, { flex: 0, minHeight: Math.max(420, height - (expanded ? 425 : 310)) }]}>
+        <View style={styles.calendarPanelHeader}>
+          <Text style={styles.calendarDayTitle}>{dayTitle}</Text>
+          <View style={styles.dayControls}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Previous day" onPress={() => moveDay(-1)} style={styles.dayArrow}><Text style={styles.dayArrowText}>‹</Text></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="Next day" onPress={() => moveDay(1)} style={[styles.dayArrow, styles.dayArrowActive]}><Text style={[styles.dayArrowText, styles.dayArrowActiveText]}>›</Text></Pressable>
+          </View>
+        </View>
+        {events.length ? <View style={styles.timelineContent}>
+          <View style={styles.timelineCaption}><Text style={styles.timelineCaptionText}>SUBSCRIPTION RENEWALS</Text><Text style={styles.timelineCount}>{events.length}</Text></View>
+          {events.map((item, index) => <View key={`${item.name}-${index}`} style={styles.timelineRow}>
+            <View style={styles.timelineRail}><View style={styles.timelineDot} />{index < events.length - 1 && <View style={styles.timelineLine} />}</View>
+            <LinearGradient colors={[`${item.color || '#742cff'}30`, `${item.color || '#742cff'}0b`]} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={styles.subscriptionEvent}>
+              <View style={styles.eventLogo}><ServiceMark kind={item.mark || item.name.toLowerCase()} size={32} color={item.color} /></View>
+              <View style={styles.eventCopy}><Text style={styles.eventName} numberOfLines={1}>{item.name}</Text><Text style={styles.eventDetail}>{parseDateKey(item.dueDate)?.toLocaleDateString(undefined, { month: 'long', day: 'numeric' }) || `${item.cadence} renewal`}</Text></View>
+              <View style={styles.eventCost}><Text style={styles.eventAmount}>{item.amount}</Text><Text style={styles.eventCadence}>{item.cadence}</Text></View>
+            </LinearGradient>
+          </View>)}
+        </View> : <View style={styles.calendarEmpty}>
+          <View style={styles.emptyCalendarIcon}><HeaderSvgIcon source={require('./assets/calendar-01.svg')} size={28} /></View>
+          <Text style={styles.emptyCalendarTitle}>{dayKey === dateKey(new Date()) ? 'Nothing due today' : 'No renewals this day'}</Text>
+          <Text style={styles.emptyCalendarCopy}>Your subscriptions will appear here on their renewal dates.</Text>
+        </View>}
+        <Pressable accessibilityRole="button" accessibilityLabel="Add subscription" onPress={onAdd} style={styles.calendarAdd}><HeaderSvgIcon source={require('./assets/add-circle-half-dot.svg')} size={28} /></Pressable>
+      </View>
+      </Reanimated.ScrollView>
+      </SafeAreaView>
+      </BlurTargetView>
+      <Animated.View
+        pointerEvents={compactHeader ? 'auto' : 'none'}
+        accessibilityElementsHidden={!compactHeader}
+        importantForAccessibility={compactHeader ? 'auto' : 'no-hide-descendants'}
+        style={[styles.compactHomeHeader, styles.calendarStickyHeader, {
+          top: insets.top,
+          height: 56 * scale,
+          paddingHorizontal: 18 * scale,
+          opacity: compactHeaderProgress,
+          transform: [
+            { translateY: compactHeaderProgress.interpolate({ inputRange: [0, 1], outputRange: [-16 * scale, 0] }) },
+            { scale: compactHeaderProgress.interpolate({ inputRange: [0, 1], outputRange: [0.985, 1] }) },
+          ],
+        }]}
+      >
+        <MaskedView pointerEvents="none" style={[styles.compactHeaderBlur, { top: -insets.top, height: 56 * scale + insets.top }]} maskElement={<LinearGradient colors={topBlurMaskColors} locations={topBlurMaskLocations} style={StyleSheet.absoluteFill} />}>
+          <View style={StyleSheet.absoluteFill}>
+            <LinearGradient colors={['rgba(24,12,39,0.98)', 'rgba(24,12,39,0.7)', 'rgba(24,12,39,0.08)']} locations={[0, 0.58, 1]} style={StyleSheet.absoluteFill} />
+            <AnimatedBlurView animatedProps={headerBlurProps} blurTarget={blurTarget} blurMethod="dimezisBlurView" tint="dark" style={[StyleSheet.absoluteFill, Platform.OS === 'web' && styles.webTopBlurMask]} />
+          </View>
+        </MaskedView>
+        <Text numberOfLines={1} style={[styles.compactDateTitle, { fontSize: 17 * scale }]}>{headerDate}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="Go to today" onPress={() => onSelectDate(new Date())} style={styles.headerIconButton}><HeaderSvgIcon source={require('./assets/calendar-01.svg')} size={28 * scale} /></Pressable>
+      </Animated.View>
+    </View>
+  );
+}
+
 function AddSubscriptionModal({ visible, onClose, onAdd }) {
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
   const [renewal, setRenewal] = useState('Renews in 1 month');
   const [cadence, setCadence] = useState('Monthly');
+  const [dueDate, setDueDate] = useState(dateKey(addDays(new Date(), 30)));
   const submit = () => {
     if (!name.trim() || !amount.trim()) return;
-    onAdd({ name: name.trim(), amount: amount.trim().startsWith('$') ? amount.trim() : `$${amount.trim()}`, detail: renewal.trim() || 'Renews soon', cadence: cadence.trim() || 'Monthly', mark: name.trim().toLowerCase(), color: '#6b34d8' });
-    setName(''); setAmount(''); setRenewal('Renews in 1 month'); setCadence('Monthly'); onClose();
+    if (!parseDateKey(dueDate)) return;
+    onAdd({ name: name.trim(), amount: amount.trim().startsWith('$') ? amount.trim() : `$${amount.trim()}`, detail: renewal.trim() || 'Renews soon', cadence: cadence.trim() || 'Monthly', mark: name.trim().toLowerCase(), color: '#6b34d8', dueDate });
+    setName(''); setAmount(''); setRenewal('Renews in 1 month'); setCadence('Monthly'); setDueDate(dateKey(addDays(new Date(), 30))); onClose();
   };
   return <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
     <View style={styles.modalBackdrop}><View style={styles.modalCard}>
@@ -336,6 +470,7 @@ function AddSubscriptionModal({ visible, onClose, onAdd }) {
       <TextInput placeholder="Service name" placeholderTextColor="#888" value={name} onChangeText={setName} style={styles.input} />
       <TextInput placeholder="Price (e.g. 12)" placeholderTextColor="#888" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={styles.input} />
       <TextInput placeholder="Renewal (e.g. Renews in 6 days)" placeholderTextColor="#888" value={renewal} onChangeText={setRenewal} style={styles.input} />
+      <TextInput placeholder="Due date (YYYY-MM-DD)" placeholderTextColor="#888" value={dueDate} onChangeText={setDueDate} style={styles.input} />
       <TextInput placeholder="Cadence (Monthly / Yearly)" placeholderTextColor="#888" value={cadence} onChangeText={setCadence} style={styles.input} />
       <Pressable accessibilityRole="button" onPress={submit} style={styles.saveButton}><Text style={styles.saveButtonText}>Add Subscription</Text></Pressable>
     </View></View>
@@ -360,6 +495,7 @@ function HomeScreen() {
   const [tab, setTab] = useState('Home');
   const [modalVisible, setModalVisible] = useState(false);
   const [subscriptions, setSubscriptions] = useState(INITIAL_SUBSCRIPTIONS);
+  const [selectedDate, setSelectedDate] = useState(() => parseDateKey(INITIAL_SUBSCRIPTIONS[0].dueDate) || new Date());
   const [section, setSection] = useState('');
   const [compactHeader, setCompactHeader] = useState(false);
   const scrollBlurTarget = useRef(null);
@@ -396,6 +532,7 @@ function HomeScreen() {
     return () => animation.stop();
   }, [compactHeader, compactHeaderProgress]);
   const goTo = (target) => { setTab(target); setSection(''); };
+  if (tab === 'Calendar') return <View style={styles.root}><StatusBar barStyle="light-content" /><LinearGradient colors={['#100b18', '#180c27', '#591be0', '#eee6fa']} locations={[0, 0.22, 0.72, 1]} style={StyleSheet.absoluteFill} /><CalendarPage subscriptions={subscriptions} selectedDate={selectedDate} onSelectDate={setSelectedDate} onAdd={() => setModalVisible(true)} blurTarget={scrollBlurTarget} onScroll={onHomeScroll} compactHeader={compactHeader} compactHeaderProgress={compactHeaderProgress} headerBlurProps={headerBlurProps} insets={insets} scale={scale} /><BottomNavigation tab={tab} onTab={goTo} onAdd={() => setModalVisible(true)} scale={scale} blurTarget={scrollBlurTarget} /><AddSubscriptionModal visible={modalVisible} onClose={() => setModalVisible(false)} onAdd={(item) => setSubscriptions((current) => [item, ...current])} /></View>;
   if (tab !== 'Home') return <View style={styles.root}><StatusBar barStyle="light-content" /><BlurTargetView ref={scrollBlurTarget} style={styles.placeholderBlurTarget}><LinearGradient colors={['#100b18', '#591be0', '#eee6fa']} locations={[0, 0.68, 1]} style={StyleSheet.absoluteFill} /><SafeAreaView style={styles.safeArea}><PlaceholderPage name={tab} onBack={() => goTo('Home')} /></SafeAreaView></BlurTargetView><BottomNavigation tab={tab} onTab={goTo} onAdd={() => setModalVisible(true)} scale={scale} blurTarget={scrollBlurTarget} /><AddSubscriptionModal visible={modalVisible} onClose={() => setModalVisible(false)} onAdd={(item) => setSubscriptions((current) => [item, ...current])} /></View>;
   if (section) return <View style={styles.root}><StatusBar barStyle="light-content" /><BlurTargetView ref={scrollBlurTarget} style={styles.placeholderBlurTarget}><LinearGradient colors={['#100b18', '#591be0', '#eee6fa']} locations={[0, 0.68, 1]} style={StyleSheet.absoluteFill} /><SafeAreaView style={styles.safeArea}><PlaceholderPage name={section} onBack={() => setSection('')} /></SafeAreaView></BlurTargetView><BottomNavigation tab={tab} onTab={goTo} onAdd={() => setModalVisible(true)} scale={scale} blurTarget={scrollBlurTarget} /><AddSubscriptionModal visible={modalVisible} onClose={() => setModalVisible(false)} onAdd={(item) => setSubscriptions((current) => [item, ...current])} /></View>;
   return (
@@ -477,6 +614,7 @@ function HomeScreen() {
 }
 
 function BottomNavigation({ tab, onTab, onAdd, scale, blurTarget }) {
+  const blurTint = tab === 'Calendar' ? 'dark' : 'light';
   const navItems = [
     { name: 'Home', icon: require('./assets/home-04.svg'), focusedIcon: require('./assets/home-focused.svg') },
     { name: 'Calendar', icon: require('./assets/calendar-nav.svg'), focusedIcon: require('./assets/calendar-focused.svg') },
@@ -487,7 +625,7 @@ function BottomNavigation({ tab, onTab, onAdd, scale, blurTarget }) {
       ? <BlurView
         pointerEvents="none"
         intensity={42}
-        tint="light"
+        tint={blurTint}
         style={[styles.bottomDockBlur, styles.webBottomBlurMask]}
       />
       : <MaskedView
@@ -496,30 +634,34 @@ function BottomNavigation({ tab, onTab, onAdd, scale, blurTarget }) {
       maskElement={<LinearGradient colors={bottomBlurMaskColors} locations={bottomBlurMaskLocations} style={StyleSheet.absoluteFill} />}
     >
       <View style={StyleSheet.absoluteFill}>
-        <BlurView blurTarget={blurTarget} blurMethod="dimezisBlurView" intensity={42} tint="light" style={StyleSheet.absoluteFill} />
-        <LinearGradient colors={['rgba(16,8,27,0)', 'rgba(16,8,27,0.18)']} style={StyleSheet.absoluteFill} />
+        <BlurView blurTarget={blurTarget} blurMethod="dimezisBlurView" intensity={42} tint={blurTint} style={StyleSheet.absoluteFill} />
+        <LinearGradient colors={['rgba(16,8,27,0)', tab === 'Calendar' ? 'rgba(16,8,27,0.4)' : 'rgba(16,8,27,0.18)']} style={StyleSheet.absoluteFill} />
       </View>
     </MaskedView>)}
     <View style={[styles.tabBar, blurTarget && styles.tabBarTranslucent]}>
       {navItems.map(({ name, icon, focusedIcon }) => <Pressable accessibilityRole="button" accessibilityLabel={name} accessibilityState={{ selected: tab === name }} key={name} onPress={() => onTab(name)} style={[styles.navItem, tab === name && styles.navItemActive]}><HeaderSvgIcon source={tab === name ? focusedIcon : icon} size={25 * scale} />{tab === name && <Text style={[styles.navLabel, { fontSize: 16 * scale }]}>{name}</Text>}</Pressable>)}
     </View>
-    <Pressable accessibilityRole="button" accessibilityLabel="Add" onPress={onAdd} style={[styles.addButton, { minWidth: 96 * scale }]}><HeaderSvgIcon source={require('./assets/add-circle-half-dot.svg')} size={25 * scale} /><Text style={[styles.addLabel, { fontSize: 16 * scale }]}>Add</Text></Pressable>
+    <Pressable accessibilityRole="button" accessibilityLabel="Add subscription" onPress={onAdd} style={[styles.addButton, styles.addButtonIconOnly, { minWidth: 50 * scale }]}><HeaderSvgIcon source={require('./assets/add-circle-half-dot.svg')} size={25 * scale} /></Pressable>
   </View>;
 }
 
 export default function App() {
   const [started, setStarted] = useState(false);
-  return <SafeAreaProvider>{started ? <Reanimated.View entering={FadeIn.duration(400)} style={{ flex: 1 }}><HomeScreen /></Reanimated.View> : <OnboardingScreen onFinish={() => setStarted(true)} />}</SafeAreaProvider>;
+  const [showLogin, setShowLogin] = useState(false);
+  return <SafeAreaProvider>{showLogin ? <LoginScreen /> : started ? <Reanimated.View entering={FadeIn.duration(400)} style={{ flex: 1 }}><HomeScreen /></Reanimated.View> : <OnboardingScreen onFinish={() => setStarted(true)} onLogin={() => setShowLogin(true)} />}</SafeAreaProvider>;
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#08060c', overflow: 'hidden' }, safeArea: { flex: 1, zIndex: 1 }, pager: { ...StyleSheet.absoluteFillObject },
+  calendarSafe: { flex: 1, paddingHorizontal: 16, paddingTop: 3 }, calendarTop: { height: 45, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, calendarMonthButton: { flexDirection: 'row', alignItems: 'center', gap: 9 }, calendarMonth: { fontFamily: FONT_FAMILY, color: '#8b8990', fontSize: 22, fontWeight: '600', letterSpacing: -0.5 }, calendarMonthChevron: { color: '#a7a5ab', fontSize: 23, marginTop: -5 }, calendarTopActions: { flexDirection: 'row', alignItems: 'center', gap: 7 }, calendarTopIcon: { width: 34, height: 36, alignItems: 'center', justifyContent: 'center' }, weekStrip: { height: 78, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', paddingTop: 7, marginBottom: 4 }, weekCell: { flex: 1, alignItems: 'center', gap: 6 }, weekLabel: { fontFamily: FONT_FAMILY, color: '#77747d', fontSize: 12, textTransform: 'uppercase' }, weekDay: { width: 39, height: 48, borderRadius: 7, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(15,3,34,0.7)' }, weekDaySelected: { backgroundColor: '#742cff', shadowColor: '#9c6aff', shadowOpacity: 0.38, shadowRadius: 9, elevation: 5 }, weekDayText: { fontFamily: FONT_FAMILY, color: '#fff', fontSize: 17, fontWeight: '600' }, weekDayTextSelected: { color: '#fff' }, weekDot: { position: 'absolute', bottom: -2, width: 3, height: 3, borderRadius: 2, backgroundColor: '#d1b8ff' }, weekDotSelected: { backgroundColor: '#fff' }, calendarPanel: { flex: 1, minHeight: 0, marginBottom: 92, borderRadius: 10, backgroundColor: '#fff', paddingTop: 28, paddingHorizontal: 16, paddingBottom: 14, overflow: 'hidden' }, calendarPanelHeader: { height: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 7 }, calendarDayTitle: { fontFamily: FONT_FAMILY, color: '#111', fontSize: 22, fontWeight: '700', letterSpacing: -0.5 }, dayControls: { flexDirection: 'row', alignItems: 'center', gap: 7 }, dayArrow: { width: 34, height: 34, borderRadius: 17, borderWidth: 1, borderColor: '#aaa', alignItems: 'center', justifyContent: 'center' }, dayArrowActive: { borderColor: '#742cff', backgroundColor: '#742cff' }, dayArrowText: { fontSize: 26, lineHeight: 30, color: '#555', marginTop: -2 }, dayArrowActiveText: { color: '#fff' }, timelineContent: { paddingTop: 7, paddingBottom: 30 }, timelineCaption: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 17 }, timelineCaptionText: { fontFamily: FONT_FAMILY, color: '#98939e', fontSize: 11, fontWeight: '700', letterSpacing: 1 }, timelineCount: { fontFamily: FONT_FAMILY, color: '#6b31d6', fontSize: 12, fontWeight: '700' }, timelineRow: { minHeight: 85, flexDirection: 'row' }, timelineRail: { width: 19, alignItems: 'center' }, timelineDot: { width: 9, height: 9, marginTop: 21, borderRadius: 5, backgroundColor: '#742cff', zIndex: 1 }, timelineLine: { position: 'absolute', top: 27, bottom: -1, width: 1, backgroundColor: '#dfd3f5' }, subscriptionEvent: { flex: 1, height: 66, borderRadius: 34, backgroundColor: '#eee2ff', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, gap: 10 }, eventLogo: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }, eventCopy: { flex: 1, minWidth: 0 }, eventName: { fontFamily: FONT_FAMILY, color: '#1c1921', fontSize: 15, fontWeight: '600' }, eventDetail: { fontFamily: FONT_FAMILY, color: '#706b77', fontSize: 12, marginTop: 3 }, eventCost: { alignItems: 'flex-end' }, eventAmount: { fontFamily: FONT_FAMILY, color: '#25202c', fontSize: 15, fontWeight: '700' }, eventCadence: { fontFamily: FONT_FAMILY, color: '#706b77', fontSize: 10, marginTop: 3 }, calendarEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 22, paddingBottom: 50 }, emptyCalendarIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: '#f3ecfc', alignItems: 'center', justifyContent: 'center', marginBottom: 15 }, emptyCalendarTitle: { fontFamily: FONT_FAMILY, color: '#24212a', fontSize: 18, fontWeight: '600' }, emptyCalendarCopy: { fontFamily: FONT_FAMILY, color: '#77717f', fontSize: 13, lineHeight: 19, textAlign: 'center', marginTop: 7 }, calendarAdd: { position: 'absolute', bottom: 12, alignSelf: 'center', width: 48, height: 48, borderRadius: 24, borderWidth: 2, borderColor: '#4c45a1', backgroundColor: '#742cff', alignItems: 'center', justifyContent: 'center' },
   pagination: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3.9, transform: [{ translateX: -2.2 }] }, dot: { height: 7.9, borderRadius: 3.95 },
   copy: { position: 'absolute', left: 20, right: 20, height: 122 }, copyBlock: { position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center' }, title: { fontFamily: FONT_FAMILY, width: '100%', color: '#fff', textAlign: 'center', fontWeight: '700', fontSize: 32, lineHeight: 41.6, letterSpacing: 0 }, subtitle: { fontFamily: FONT_FAMILY, color: 'rgba(255,255,255,0.82)', textAlign: 'center', fontSize: 16, lineHeight: 21, letterSpacing: 0, marginTop: 15.9, fontWeight: '300' }, actions: { position: 'absolute', left: 20, right: 20, gap: 16.7 }, cta: { width: '100%', height: 52.5 }, ctaSurface: { width: '100%', height: '100%', borderRadius: 20, backgroundColor: '#fff', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 16, paddingRight: 6 }, pressed: { opacity: 0.84, transform: [{ scale: 0.99 }] }, ctaText: { fontFamily: FONT_FAMILY, color: '#000', fontSize: 16, fontWeight: '400', letterSpacing: 0 }, chevron: { width: 7, height: 12 }, chevronBar: { position: 'absolute', width: 8.15, height: 1.8, borderRadius: 0.9, backgroundColor: '#000' }, chevronTop: { left: -0.9, top: 2.4, transform: [{ rotate: '41.5deg' }] }, chevronBottom: { left: -0.9, top: 7.8, transform: [{ rotate: '-41.5deg' }] }, loginButton: { alignItems: 'center', justifyContent: 'center' }, loginText: { fontFamily: FONT_FAMILY, color: 'rgba(255,255,255,0.8)', fontSize: 16, lineHeight: 21, letterSpacing: 0 }, loginStrong: { color: '#fff', fontWeight: '500' }, notice: { fontFamily: FONT_FAMILY, position: 'absolute', left: 0, right: 0, bottom: -26, textAlign: 'center', color: '#fff', fontSize: 13 },
   homeSafe: { flex: 1 }, homeContent: { flex: 1 }, homeScroll: { gap: 16 }, homeHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', paddingHorizontal: 2, marginBottom: 2 }, todayTitle: { fontFamily: FONT_FAMILY, color: '#fff', fontWeight: '700', letterSpacing: -1.2 }, dateTitle: { fontFamily: FONT_FAMILY, color: '#88868d', fontWeight: '600', marginTop: 10, letterSpacing: -0.9 }, headerActions: { flexDirection: 'row', gap: 12, paddingTop: 5 }, compactHomeHeader: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 2, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: 'transparent' }, compactHeaderBlur: { position: 'absolute', left: 0, right: 0 }, webTopBlurMask: { maskImage: 'linear-gradient(to bottom, black 0%, black 52%, transparent 100%)', WebkitMaskImage: 'linear-gradient(to bottom, black 0%, black 52%, transparent 100%)' }, webBottomBlurMask: { maskImage: 'linear-gradient(to top, black 0%, black 50%, transparent 100%)', WebkitMaskImage: 'linear-gradient(to top, black 0%, black 50%, transparent 100%)' }, placeholderBlurTarget: { flex: 1 }, compactDateTitle: { fontFamily: FONT_FAMILY, color: '#fff', fontWeight: '600', flexShrink: 1, letterSpacing: -0.4 }, compactHeaderActions: { flexDirection: 'row', alignItems: 'center', gap: 8 }, headerIconButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   summaryOuter: { backgroundColor: 'rgba(48,48,48,0.2)', borderRadius: 28, padding: 16, paddingTop: 16, gap: 12, overflow: 'hidden' }, summaryBlur: { ...StyleSheet.absoluteFillObject, borderRadius: 28 }, sectionHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }, summaryTitle: { fontFamily: FONT_FAMILY, color: '#fff', fontSize: 21, fontWeight: '600', letterSpacing: -0.5, flexShrink: 1 }, circleButton: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#fafafa', alignItems: 'center', justifyContent: 'center' }, diagonalArrow: { color: '#171717', fontSize: 28 }, summaryInner: { padding: 10, borderRadius: 18, borderWidth: 1, borderColor: '#ddd', backgroundColor: '#f8f8f8' }, summaryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 }, summaryTile: { flexGrow: 1, flexBasis: '30%', minWidth: '30%', height: 83, borderRadius: 16, padding: 9, justifyContent: 'space-between' }, summaryWide: { flexGrow: 2, flexBasis: '58%' }, summaryTop: { height: 71 }, tileBrand: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 }, tileName: { fontFamily: FONT_FAMILY, fontWeight: '500', flexShrink: 1, letterSpacing: -0.4 }, tileBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4 }, tileAmount: { fontFamily: FONT_FAMILY, fontWeight: '500', letterSpacing: -0.8 }, sharePill: { fontFamily: FONT_FAMILY, color: '#222', backgroundColor: 'rgba(0,0,0,0.09)', paddingHorizontal: 9, paddingVertical: 4, borderRadius: 20, fontSize: 14 },
   whiteSection: { backgroundColor: '#fff', borderRadius: 20, borderWidth: 1, borderColor: '#ddd', padding: 16, gap: 12 }, whiteHeading: { fontFamily: FONT_FAMILY, flex: 1, color: '#111', fontSize: 21, fontWeight: '600', letterSpacing: -0.5 }, lightCircle: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#f6f6f6', alignItems: 'center', justifyContent: 'center' }, chevronRight: { color: '#080808', fontSize: 32, lineHeight: 36 }, carouselContent: { gap: 8, paddingRight: 6 }, carouselCard: { width: 102, height: 126, borderRadius: 8, borderWidth: 1, borderColor: '#f0f0f0', backgroundColor: '#fafafa', alignItems: 'center', justifyContent: 'center', padding: 8, gap: 2 }, carouselName: { fontFamily: FONT_FAMILY, color: '#070707', fontSize: 16, fontWeight: '600', marginTop: 1 }, carouselAmount: { fontFamily: FONT_FAMILY, color: '#5f5f5f', fontSize: 14 }, carouselRenewal: { fontFamily: FONT_FAMILY, color: '#4015a3', fontSize: 12, textAlign: 'center' }, renewalList: { gap: 9 }, renewalRow: { minHeight: 78, backgroundColor: '#f7f7f7', borderRadius: 8, padding: 10, flexDirection: 'row', alignItems: 'center', gap: 12 }, renewalCopy: { flex: 1, minWidth: 0 }, renewalName: { fontFamily: FONT_FAMILY, color: '#111', fontSize: 20, fontWeight: '500', letterSpacing: -0.5 }, renewalDetail: { fontFamily: FONT_FAMILY, color: '#646464', fontSize: 16, marginTop: 5 }, renewalCost: { alignItems: 'flex-end' }, renewalAmount: { fontFamily: FONT_FAMILY, color: '#111', fontSize: 20, fontWeight: '500' }, renewalCadence: { fontFamily: FONT_FAMILY, color: '#666', fontSize: 15, marginTop: 5 },
-  bottomDock: { position: 'absolute', left: 0, right: 0, bottom: 4, flexDirection: 'row', alignItems: 'center' }, bottomDockBlur: { position: 'absolute', left: 0, right: 0, top: -58, bottom: -8 }, tabBar: { flex: 1, minHeight: 72, borderRadius: 25, backgroundColor: '#fff', padding: 5, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, tabBarTranslucent: { backgroundColor: 'rgba(255,255,255,0.48)' }, navItem: { flex: 1, height: 62, borderRadius: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 }, navItemActive: { backgroundColor: 'rgba(222,222,222,0.84)', flex: 1.35 }, navIcon: { color: '#10182d' }, navLabel: { fontFamily: FONT_FAMILY, color: '#080808', fontWeight: '500' }, addButton: { minHeight: 72, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: '#100323', borderRadius: 22, paddingHorizontal: 12 }, addIcon: { color: '#fff', lineHeight: 40 }, addLabel: { fontFamily: FONT_FAMILY, color: '#fff', fontWeight: '500' },
+  bottomDock: { position: 'absolute', left: 0, right: 0, bottom: 4, flexDirection: 'row', alignItems: 'center' }, bottomDockBlur: { position: 'absolute', left: 0, right: 0, top: -58, bottom: -8 }, tabBar: { flex: 1, minHeight: 72, borderRadius: 25, backgroundColor: '#fff', padding: 5, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, tabBarTranslucent: { backgroundColor: 'rgba(255,255,255,0.48)' }, navItem: { flex: 1, height: 62, borderRadius: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 }, navItemActive: { backgroundColor: 'rgba(222,222,222,0.84)', flex: 1.35 }, navIcon: { color: '#10182d' }, navLabel: { fontFamily: FONT_FAMILY, color: '#080808', fontWeight: '500' }, addButton: { minHeight: 72, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: '#100323', borderRadius: 22, paddingHorizontal: 12 }, addButtonIconOnly: { width: 50, minHeight: 56, height: 56, paddingHorizontal: 0, borderRadius: 13 },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' }, modalCard: { backgroundColor: '#fff', borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 22, paddingBottom: 34, gap: 12 }, modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }, modalTitle: { fontFamily: FONT_FAMILY, fontSize: 24, fontWeight: '600', color: '#111' }, modalClose: { color: '#555', fontSize: 32 }, input: { fontFamily: FONT_FAMILY, minHeight: 50, borderRadius: 13, paddingHorizontal: 14, backgroundColor: '#f3f3f3', color: '#111', fontSize: 16 }, saveButton: { minHeight: 52, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: '#15052e', marginTop: 4 }, saveButtonText: { fontFamily: FONT_FAMILY, color: '#fff', fontSize: 17, fontWeight: '600' },
+  calendarPageRoot: { flex: 1 }, calendarBlurTarget: { flex: 1 }, calendarScrollContent: { flexGrow: 1 }, calendarStickyHeader: { zIndex: 3 },
+  calendarDateArea: { alignSelf: 'stretch' }, monthGrid: { paddingTop: 3, paddingBottom: 7 }, monthWeekdays: { height: 21, flexDirection: 'row', alignItems: 'center' }, monthWeekday: { flex: 1, textAlign: 'center', fontFamily: FONT_FAMILY, color: '#77747d', fontSize: 12 }, monthWeek: { height: 32, flexDirection: 'row', alignItems: 'center' }, monthDayCell: { flex: 1, height: 32, alignItems: 'center', justifyContent: 'center' }, monthDayCircle: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' }, monthDayCircleSelected: { backgroundColor: '#742cff', shadowColor: '#9c6aff', shadowOpacity: 0.4, shadowRadius: 9, elevation: 5 }, monthDayText: { fontFamily: FONT_FAMILY, color: '#fff', fontSize: 17, fontWeight: '400' }, monthDayTextSelected: { color: '#fff' }, monthDayOutside: { color: 'rgba(255,255,255,0.38)' }, monthDot: { position: 'absolute', bottom: 0, width: 3, height: 3, borderRadius: 2, backgroundColor: '#d2b9ff' }, monthDotSelected: { backgroundColor: '#fff' }, calendarGrabberArea: { height: 27, alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 8 }, calendarGrabber: { width: 60, height: 5, borderRadius: 3, backgroundColor: '#fff' },
   placeholderPage: { flex: 1, padding: 24, justifyContent: 'center' }, backButton: { position: 'absolute', left: 24, top: 18 }, notificationStateIcon: { position: 'absolute', right: 24, top: 18, width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.92)', alignItems: 'center', justifyContent: 'center' }, backText: { color: '#fff', fontSize: 18 }, placeholderTitle: { fontFamily: FONT_FAMILY, color: '#fff', fontSize: 34, fontWeight: '700' }, placeholderCopy: { fontFamily: FONT_FAMILY, color: '#ddd', fontSize: 17, marginTop: 10 },
 });
