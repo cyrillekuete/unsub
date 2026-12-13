@@ -20,6 +20,7 @@ import { easeGradient } from 'react-native-easing-gradient';
 import Reanimated, { Easing, Extrapolation, FadeIn, FadeInDown, FadeOut, cancelAnimation, interpolate, interpolateColor, runOnJS, useAnimatedProps, useAnimatedScrollHandler, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Artwork from './components/Artwork';
 import HeaderSvgIcon from './components/HeaderSvgIcon';
+import CalendarScreen from './components/CalendarScreen';
 import SquircleSurface from './components/SquircleSurface';
 
 const BRAND_MARKS = {
@@ -389,7 +390,7 @@ function HomeScreen() {
     return () => animation.stop();
   }, [compactHeader, compactHeaderProgress]);
   const goTo = (target) => { setTab(target); setSection(''); };
-  if (tab !== 'Home') return <View style={styles.root}><StatusBar barStyle="light-content" /><BlurTargetView ref={scrollBlurTarget} style={styles.placeholderBlurTarget}><LinearGradient colors={['#100b18', '#591be0', '#eee6fa']} locations={[0, 0.68, 1]} style={StyleSheet.absoluteFill} /><SafeAreaView style={styles.safeArea}><PlaceholderPage name={tab} onBack={() => goTo('Home')} /></SafeAreaView></BlurTargetView><BottomNavigation tab={tab} onTab={goTo} onAdd={() => setModalVisible(true)} scale={scale} blurTarget={scrollBlurTarget} /><AddSubscriptionModal visible={modalVisible} onClose={() => setModalVisible(false)} onAdd={(item) => setSubscriptions((current) => [item, ...current])} /></View>;
+  if (tab !== 'Home') return <View style={styles.root}><StatusBar barStyle="light-content" /><BlurTargetView ref={scrollBlurTarget} style={styles.placeholderBlurTarget}><LinearGradient colors={['#100b18', '#591be0', '#eee6fa']} locations={[0, 0.68, 1]} style={StyleSheet.absoluteFill} /><SafeAreaView edges={['top']} style={styles.safeArea}>{tab === 'Calendar' ? <CalendarScreen subscriptions={subscriptions} scale={scale} renderMark={(item, size) => <ServiceMark kind={item.mark || item.name.toLowerCase()} size={size} />} /> : <PlaceholderPage name={tab} onBack={() => goTo('Home')} />}</SafeAreaView></BlurTargetView><BottomNavigation tab={tab} onTab={goTo} onAdd={() => setModalVisible(true)} scale={scale} blurTarget={scrollBlurTarget} /><AddSubscriptionModal visible={modalVisible} onClose={() => setModalVisible(false)} onAdd={(item) => setSubscriptions((current) => [item, ...current])} /></View>;
   if (section) return <View style={styles.root}><StatusBar barStyle="light-content" /><BlurTargetView ref={scrollBlurTarget} style={styles.placeholderBlurTarget}><LinearGradient colors={['#100b18', '#591be0', '#eee6fa']} locations={[0, 0.68, 1]} style={StyleSheet.absoluteFill} /><SafeAreaView style={styles.safeArea}><PlaceholderPage name={section} onBack={() => setSection('')} /></SafeAreaView></BlurTargetView><BottomNavigation tab={tab} onTab={goTo} onAdd={() => setModalVisible(true)} scale={scale} blurTarget={scrollBlurTarget} /><AddSubscriptionModal visible={modalVisible} onClose={() => setModalVisible(false)} onAdd={(item) => setSubscriptions((current) => [item, ...current])} /></View>;
   return (
     <View style={styles.root}>
