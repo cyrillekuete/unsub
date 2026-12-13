@@ -21,6 +21,7 @@ import Reanimated, { Easing, Extrapolation, FadeIn, FadeInDown, FadeOut, cancelA
 import Artwork from './components/Artwork';
 import HeaderSvgIcon from './components/HeaderSvgIcon';
 import CalendarScreen from './components/CalendarScreen';
+import DarkTopBlur from './components/DarkTopBlur';
 import SquircleSurface from './components/SquircleSurface';
 
 const BRAND_MARKS = {
@@ -39,14 +40,6 @@ import { FONT_FAMILY, installWebFont } from './theme/typography';
 
 installWebFont();
 
-const AnimatedBlurView = Reanimated.createAnimatedComponent(BlurView);
-const { colors: topBlurMaskColors, locations: topBlurMaskLocations } = easeGradient({
-  colorStops: {
-    0: { color: 'black' },
-    0.52: { color: 'black' },
-    1: { color: 'transparent' },
-  },
-});
 const { colors: bottomBlurMaskColors, locations: bottomBlurMaskLocations } = easeGradient({
   colorStops: {
     0: { color: 'transparent' },
@@ -390,7 +383,8 @@ function HomeScreen() {
     return () => animation.stop();
   }, [compactHeader, compactHeaderProgress]);
   const goTo = (target) => { setTab(target); setSection(''); };
-  if (tab !== 'Home') return <View style={styles.root}><StatusBar barStyle="light-content" /><BlurTargetView ref={scrollBlurTarget} style={styles.placeholderBlurTarget}><LinearGradient colors={['#100b18', '#591be0', '#eee6fa']} locations={[0, 0.68, 1]} style={StyleSheet.absoluteFill} /><SafeAreaView edges={['top']} style={styles.safeArea}>{tab === 'Calendar' ? <CalendarScreen subscriptions={subscriptions} scale={scale} renderMark={(item, size) => <ServiceMark kind={item.mark || item.name.toLowerCase()} size={size} />} /> : <PlaceholderPage name={tab} onBack={() => goTo('Home')} />}</SafeAreaView></BlurTargetView><BottomNavigation tab={tab} onTab={goTo} onAdd={() => setModalVisible(true)} scale={scale} blurTarget={scrollBlurTarget} /><AddSubscriptionModal visible={modalVisible} onClose={() => setModalVisible(false)} onAdd={(item) => setSubscriptions((current) => [item, ...current])} /></View>;
+  if (tab === 'Calendar') return <View style={styles.root}><StatusBar barStyle="light-content" /><CalendarScreen subscriptions={subscriptions} scale={scale} blurTargetRef={scrollBlurTarget} renderMark={(item, size) => <ServiceMark kind={item.mark || item.name.toLowerCase()} size={size} />} /><BottomNavigation tab={tab} onTab={goTo} onAdd={() => setModalVisible(true)} scale={scale} blurTarget={scrollBlurTarget} /><AddSubscriptionModal visible={modalVisible} onClose={() => setModalVisible(false)} onAdd={(item) => setSubscriptions((current) => [item, ...current])} /></View>;
+  if (tab !== 'Home') return <View style={styles.root}><StatusBar barStyle="light-content" /><BlurTargetView ref={scrollBlurTarget} style={styles.placeholderBlurTarget}><LinearGradient colors={['#100b18', '#591be0', '#eee6fa']} locations={[0, 0.68, 1]} style={StyleSheet.absoluteFill} /><SafeAreaView style={styles.safeArea}><PlaceholderPage name={tab} onBack={() => goTo('Home')} /></SafeAreaView></BlurTargetView><BottomNavigation tab={tab} onTab={goTo} onAdd={() => setModalVisible(true)} scale={scale} blurTarget={scrollBlurTarget} /><AddSubscriptionModal visible={modalVisible} onClose={() => setModalVisible(false)} onAdd={(item) => setSubscriptions((current) => [item, ...current])} /></View>;
   if (section) return <View style={styles.root}><StatusBar barStyle="light-content" /><BlurTargetView ref={scrollBlurTarget} style={styles.placeholderBlurTarget}><LinearGradient colors={['#100b18', '#591be0', '#eee6fa']} locations={[0, 0.68, 1]} style={StyleSheet.absoluteFill} /><SafeAreaView style={styles.safeArea}><PlaceholderPage name={section} onBack={() => setSection('')} /></SafeAreaView></BlurTargetView><BottomNavigation tab={tab} onTab={goTo} onAdd={() => setModalVisible(true)} scale={scale} blurTarget={scrollBlurTarget} /><AddSubscriptionModal visible={modalVisible} onClose={() => setModalVisible(false)} onAdd={(item) => setSubscriptions((current) => [item, ...current])} /></View>;
   return (
     <View style={styles.root}>
@@ -437,22 +431,7 @@ function HomeScreen() {
             ],
           }]}
         >
-          <MaskedView
-            pointerEvents="none"
-            style={[styles.compactHeaderBlur, { top: -insets.top, height: 56 * scale + insets.top }]}
-            maskElement={<LinearGradient colors={topBlurMaskColors} locations={topBlurMaskLocations} style={StyleSheet.absoluteFill} />}
-          >
-            <View style={StyleSheet.absoluteFill}>
-              <LinearGradient colors={['rgba(24,12,39,0.98)', 'rgba(24,12,39,0.7)', 'rgba(24,12,39,0.08)']} locations={[0, 0.58, 1]} style={StyleSheet.absoluteFill} />
-              <AnimatedBlurView
-                animatedProps={headerBlurProps}
-                blurTarget={scrollBlurTarget}
-                blurMethod="dimezisBlurView"
-                tint="dark"
-                style={[StyleSheet.absoluteFill, Platform.OS === 'web' && styles.webTopBlurMask]}
-              />
-            </View>
-          </MaskedView>
+          <DarkTopBlur blurTarget={scrollBlurTarget} top={-insets.top} height={56 * scale + insets.top} animatedProps={headerBlurProps} />
           <Text numberOfLines={1} style={[styles.compactDateTitle, { fontSize: 17 * scale }]}>Wed, 12 November</Text>
           <View style={styles.compactHeaderActions}>
             <Pressable accessibilityRole="button" accessibilityLabel="Calendar" onPress={() => goTo('Calendar')} style={styles.headerIconButton}>

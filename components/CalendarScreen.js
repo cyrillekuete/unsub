@@ -1,6 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Reanimated, { Easing, FadeIn, cancelAnimation, interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Reanimated, { Easing, Extrapolation, FadeIn, cancelAnimation, interpolate, runOnJS, useAnimatedProps, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { LinearGradient } from 'expo-linear-gradient';
+import { BlurTargetView } from 'expo-blur';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import DarkTopBlur from './DarkTopBlur';
 import SquircleSurface from './SquircleSurface';
 import { FONT_FAMILY } from '../theme/typography';
 
@@ -82,7 +86,8 @@ function DayCell({ day, rowHeight, scale, selected, isToday, colors, label, onPr
   );
 }
 
-export default function CalendarScreen({ subscriptions, scale = 1, renderMark }) {
+export default function CalendarScreen({ subscriptions, scale = 1, renderMark, blurTargetRef }) {
+  const insets = useSafeAreaInsets();
   const today = useMemo(() => startOfDay(new Date()), []);
   const months = useMemo(() => buildMonths(today), [today]);
   const [monthIndex, setMonthIndex] = useState(MONTHS_BEFORE);
@@ -90,6 +95,10 @@ export default function CalendarScreen({ subscriptions, scale = 1, renderMark })
   const [expanded, setExpanded] = useState(false);
   const { year, month } = months[monthIndex];
 
+  const headerTop = insets.top + 12 * scale;
+  const headerHeight = 56 * scale;
+  const contentTop = headerTop + headerHeight + 8 * scale;
+  const bandHeight = contentTop + 14 * scale;
   const rowHeight = 46 * scale;
   const weekdayHeight = 28 * scale;
   const pillHeight = 42 * scale;
@@ -112,6 +121,21 @@ export default function CalendarScreen({ subscriptions, scale = 1, renderMark })
 
   const expandedRef = useRef(false);
   const listAtTop = useRef(true);
+  const scrollRef = useRef(null);
+  const scrollY = useSharedValue(0);
+  const atTop = useSharedValue(true);
+  const setAtTop = useCallback((value) => { listAtTop.current = value; }, []);
+  const onScroll = useAnimatedScrollHandler((event) => {
+    scrollY.value = event.contentOffset.y;
+    const top = event.contentOffset.y <= 1;
+    if (atTop.value !== top) {
+      atTop.value = top;
+      runOnJS(setAtTop)(top);
+    }
+  });
+  // The dark header blur fades in once content starts to scroll under it.
+  const bandStyle = useAnimatedStyle(() => ({ opacity: interpolate(scrollY.value, [0, 28], [0, 1], Extrapolation.CLAMP) }));
+  const bandBlurProps = useAnimatedProps(() => ({ intensity: interpolate(scrollY.value, [0, 28, 120], [1, 24, 48], Extrapolation.CLAMP) }));
   const startValue = useRef(0);
   const fullHeightRef = useRef(fullHeight);
   fullHeightRef.current = fullHeight;
@@ -172,33 +196,30 @@ export default function CalendarScreen({ subscriptions, scale = 1, renderMark })
   }, []);
   useEffect(() => { revealPill(monthIndex, pillsPlaced.current); }, [monthIndex, revealPill]);
 
-  // Scroll the list to the selected day's renewals.
-  const listRef = useRef(null);
+  // The page itself scrolls (so the list can pass under the header blur).
+  // After closing the calendar, bring the selected day's renewals into view.
+  const agendaY = useRef(0);
   const groupY = useRef({});
+  const wasExpanded = useRef(false);
   useEffect(() => {
-    const target = renewalDays.find((day) => day >= selectedDay);
-    const y = target != null ? groupY.current[`${monthIndex}-${target}`] ?? 0 : 0;
-    listRef.current?.scrollTo({ y, animated: true });
-  }, [selectedDay, monthIndex]);
+    if (wasExpanded.current && !expanded) {
+      const target = renewalDays.find((day) => day >= selectedDay);
+      const y = target != null ? agendaY.current + (groupY.current[`${monthIndex}-${target}`] ?? 0) - 8 * scale : 0;
+      scrollRef.current?.scrollTo({ y: Math.max(0, y), animated: true });
+    }
+    wasExpanded.current = expanded;
+  }, [expanded]);
+  useEffect(() => { scrollRef.current?.scrollTo({ y: 0, animated: true }); }, [monthIndex]);
 
   const monthLabel = (item) => (item.year === today.getFullYear() ? MONTHS_SHORT[item.month] : `${MONTHS_SHORT[item.month]} ’${String(item.year).slice(-2)}`);
 
   return (
-    <View style={[styles.screen, { paddingHorizontal: 16 * scale }]} {...pan.panHandlers}>
-      <View style={[styles.header, { height: 56 * scale }]}>
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
-          accessibilityLabel={`${MONTHS[month]} ${year}, ${expanded ? 'hide' : 'show'} calendar`}
-          onPress={() => setExpandedTo(!expandedRef.current)} style={styles.titleButton}>
-          <Text style={[styles.title, { fontSize: 34 * scale }]}>{MONTHS[month]}</Text>
-          <Text style={[styles.year, { fontSize: 20 * scale }]}>{year}</Text>
-          <Reanimated.View style={[styles.arrow, arrowStyle]}><View style={styles.triangle} /></Reanimated.View>
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Go to today" onPress={() => selectMonth(MONTHS_BEFORE)}
-          style={[styles.todayButton, { width: 38 * scale, height: 38 * scale, borderRadius: 10 * scale }]}>
-          <Text style={[styles.todayNumber, { fontSize: 16 * scale }]}>{today.getDate()}</Text>
-        </Pressable>
-      </View>
-
+    <View style={styles.screen} {...pan.panHandlers}>
+      <BlurTargetView ref={blurTargetRef} style={styles.target}>
+        <LinearGradient colors={['#100b18', '#591be0', '#eee6fa']} locations={[0, 0.68, 1]} style={StyleSheet.absoluteFill} />
+        <Reanimated.ScrollView ref={scrollRef} scrollEnabled={!expanded} bounces={false} overScrollMode="never"
+          showsVerticalScrollIndicator={false} scrollEventThrottle={16} onScroll={onScroll}
+          contentContainerStyle={{ flexGrow: 1, paddingTop: contentTop, paddingHorizontal: 16 * scale, paddingBottom: 112 * scale }}>
       <Reanimated.View
         accessibilityElementsHidden={!expanded}
         importantForAccessibility={expanded ? 'auto' : 'no-hide-descendants'}
@@ -252,15 +273,13 @@ export default function CalendarScreen({ subscriptions, scale = 1, renderMark })
         </View>
       </Reanimated.View>
 
-      <View style={[styles.card, { marginBottom: 104 * scale }]}>
+      <View style={styles.card}>
         <View style={styles.handle} />
         <View style={styles.cardHeading}>
           <Text style={styles.cardTitle}>Renewals</Text>
           <Text style={styles.cardMeta}>{renewalCount ? `${renewalCount} in ${MONTHS[month]}` : MONTHS[month]}</Text>
         </View>
-        <ScrollView ref={listRef} bounces={false} overScrollMode="never" showsVerticalScrollIndicator={false}
-          scrollEventThrottle={16} onScroll={(event) => { listAtTop.current = event.nativeEvent.contentOffset.y <= 1; }}
-          contentContainerStyle={styles.agenda}>
+        <View style={styles.agenda} onLayout={(event) => { agendaY.current = event.nativeEvent.layout.y; }}>
           {renewalDays.length === 0 && <Text style={styles.empty}>No renewals in {MONTHS[month]}.</Text>}
           {renewalDays.map((day) => (
             <View key={`${monthIndex}-${day}`} style={styles.group}
@@ -283,15 +302,36 @@ export default function CalendarScreen({ subscriptions, scale = 1, renderMark })
               </View>
             </View>
           ))}
-        </ScrollView>
+        </View>
       </View>
+        </Reanimated.ScrollView>
+      </BlurTargetView>
+      <Reanimated.View pointerEvents="none" style={[styles.band, { height: bandHeight }, bandStyle]}>
+        <DarkTopBlur blurTarget={blurTargetRef} height={bandHeight} animatedProps={bandBlurProps} />
+      </Reanimated.View>
+      <View style={[styles.header, { top: headerTop, height: headerHeight, paddingHorizontal: 16 * scale }]}>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
+          accessibilityLabel={`${MONTHS[month]} ${year}, ${expanded ? 'hide' : 'show'} calendar`}
+          onPress={() => setExpandedTo(!expandedRef.current)} style={styles.titleButton}>
+          <Text style={[styles.title, { fontSize: 34 * scale }]}>{MONTHS[month]}</Text>
+          <Text style={[styles.year, { fontSize: 20 * scale }]}>{year}</Text>
+          <Reanimated.View style={[styles.arrow, arrowStyle]}><View style={styles.triangle} /></Reanimated.View>
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Go to today" onPress={() => selectMonth(MONTHS_BEFORE)}
+          style={[styles.todayButton, { width: 38 * scale, height: 38 * scale, borderRadius: 10 * scale }]}>
+          <Text style={[styles.todayNumber, { fontSize: 16 * scale }]}>{today.getDate()}</Text>
+        </Pressable>
+      </View>
+
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, paddingTop: 12 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
+  screen: { flex: 1 },
+  target: { flex: 1 },
+  band: { position: 'absolute', top: 0, left: 0, right: 0 },
+  header: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   titleButton: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   title: { fontFamily: FONT_FAMILY, color: '#fff', fontWeight: '700', letterSpacing: -1.2 },
   year: { fontFamily: FONT_FAMILY, color: '#88868d', fontWeight: '600', letterSpacing: -0.6, marginTop: 6 },
@@ -315,7 +355,7 @@ const styles = StyleSheet.create({
   pillActive: { backgroundColor: '#fafafa' },
   pillText: { fontFamily: FONT_FAMILY, color: '#fff', fontWeight: '500' },
   pillTextActive: { color: '#171717', fontWeight: '600' },
-  card: { flex: 1, backgroundColor: '#fff', borderRadius: 20, borderWidth: 1, borderColor: '#ddd', padding: 16, paddingTop: 10, gap: 12 },
+  card: { flexGrow: 1, backgroundColor: '#fff', borderRadius: 20, borderWidth: 1, borderColor: '#ddd', padding: 16, paddingTop: 10, gap: 12 },
   handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: '#ddd' },
   cardHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   cardTitle: { fontFamily: FONT_FAMILY, color: '#111', fontSize: 21, fontWeight: '600', letterSpacing: -0.5 },
