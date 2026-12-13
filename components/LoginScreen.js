@@ -37,12 +37,14 @@ function SocialButton({ provider }) {
   );
 }
 
-export default function LoginScreen() {
+export default function LoginScreen({ onLogin }) {
   const { width, height } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [passwordVisible, setPasswordVisible] = useState(false);
+  const [emailFocused, setEmailFocused] = useState(false);
+  const [passwordFocused, setPasswordFocused] = useState(false);
   const scale = Math.min(width / REFERENCE_WIDTH, height / REFERENCE_HEIGHT);
   const appsIntro = useSharedValue(reduceMotion ? 1 : 0);
   const appsFloat = useSharedValue(0);
@@ -94,7 +96,7 @@ export default function LoginScreen() {
             <Text style={[styles.title, { fontSize: 24 * scale, marginBottom: 17 * scale }]}>Login</Text>
 
             <Text style={[styles.label, { fontSize: 13 * scale }]}>Email</Text>
-            <View style={[styles.inputRow, { height: 48 * scale, marginTop: 8 * scale }]}>
+            <View style={[styles.inputRow, emailFocused && styles.inputRowFocused, { height: 48 * scale, marginTop: 8 * scale }]}>
               <FieldIcon />
               <TextInput
                 accessibilityLabel="Email"
@@ -107,11 +109,13 @@ export default function LoginScreen() {
                 style={[styles.input, { fontSize: 13 * scale }]}
                 value={email}
                 onChangeText={setEmail}
+                onFocus={() => setEmailFocused(true)}
+                onBlur={() => setEmailFocused(false)}
               />
             </View>
 
             <Text style={[styles.label, { fontSize: 13 * scale, marginTop: 13 * scale }]}>Password</Text>
-            <View style={[styles.inputRow, { height: 48 * scale, marginTop: 8 * scale }]}>
+            <View style={[styles.inputRow, passwordFocused && styles.inputRowFocused, { height: 48 * scale, marginTop: 8 * scale }]}>
               <FieldIcon password />
               <TextInput
                 accessibilityLabel="Password"
@@ -124,6 +128,8 @@ export default function LoginScreen() {
                 style={[styles.input, { fontSize: 13 * scale }]}
                 value={password}
                 onChangeText={setPassword}
+                onFocus={() => setPasswordFocused(true)}
+                onBlur={() => setPasswordFocused(false)}
               />
               <Pressable
                 accessibilityRole="button"
@@ -140,7 +146,7 @@ export default function LoginScreen() {
               <Text style={[styles.forgotText, { fontSize: 14 * scale }]}>Forgot Password?</Text>
             </Pressable>
 
-            <Pressable accessibilityRole="button" style={[styles.loginAction, { height: 48 * scale, marginTop: 11 * scale }]}>
+            <Pressable accessibilityRole="button" onPress={onLogin} style={[styles.loginAction, { height: 48 * scale, marginTop: 11 * scale }]}>
               <Text style={[styles.loginActionText, { fontSize: 14 * scale }]}>Login Account</Text>
               <Text style={[styles.actionChevron, { fontSize: 28 * scale }]}>›</Text>
             </Pressable>
@@ -177,6 +183,7 @@ const styles = StyleSheet.create({
   title: { fontFamily: FONT_FAMILY, color: '#050505', fontWeight: '700', textAlign: 'center' },
   label: { fontFamily: FONT_FAMILY, color: '#17171b', fontWeight: '400' },
   inputRow: { flexDirection: 'row', alignItems: 'center', borderRadius: 9, borderWidth: 1, borderColor: '#e7e7e9', paddingHorizontal: 13, backgroundColor: '#fff' },
+  inputRowFocused: { borderColor: '#7732ed', borderWidth: 1.5 },
   fieldIconWrap: { width: 22, alignItems: 'flex-start', justifyContent: 'center' },
   fieldIcon: { width: 20, height: 20 },
   input: { flex: 1, color: '#202027', paddingVertical: 0, paddingHorizontal: 0 },

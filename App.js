@@ -441,7 +441,7 @@ function CalendarPage({ subscriptions, selectedDate, onSelectDate, onAdd, blurTa
       >
         <MaskedView pointerEvents="none" style={[styles.compactHeaderBlur, { top: -insets.top, height: 56 * scale + insets.top }]} maskElement={<LinearGradient colors={topBlurMaskColors} locations={topBlurMaskLocations} style={StyleSheet.absoluteFill} />}>
           <View style={StyleSheet.absoluteFill}>
-            <LinearGradient colors={['rgba(24,12,39,0.98)', 'rgba(24,12,39,0.7)', 'rgba(24,12,39,0.08)']} locations={[0, 0.58, 1]} style={StyleSheet.absoluteFill} />
+            <LinearGradient colors={['rgba(0,0,0,0.98)', 'rgba(0,0,0,0.7)', 'rgba(0,0,0,0.08)']} locations={[0, 0.58, 1]} style={StyleSheet.absoluteFill} />
             <AnimatedBlurView animatedProps={headerBlurProps} blurTarget={blurTarget} blurMethod="dimezisBlurView" tint="dark" style={[StyleSheet.absoluteFill, Platform.OS === 'web' && styles.webTopBlurMask]} />
           </View>
         </MaskedView>
@@ -586,7 +586,7 @@ function HomeScreen() {
             maskElement={<LinearGradient colors={topBlurMaskColors} locations={topBlurMaskLocations} style={StyleSheet.absoluteFill} />}
           >
             <View style={StyleSheet.absoluteFill}>
-              <LinearGradient colors={['rgba(24,12,39,0.98)', 'rgba(24,12,39,0.7)', 'rgba(24,12,39,0.08)']} locations={[0, 0.58, 1]} style={StyleSheet.absoluteFill} />
+              <LinearGradient colors={['rgba(0,0,0,0.98)', 'rgba(0,0,0,0.7)', 'rgba(0,0,0,0.08)']} locations={[0, 0.58, 1]} style={StyleSheet.absoluteFill} />
               <AnimatedBlurView
                 animatedProps={headerBlurProps}
                 blurTarget={scrollBlurTarget}
@@ -648,7 +648,7 @@ function BottomNavigation({ tab, onTab, onAdd, scale, blurTarget }) {
 export default function App() {
   const [started, setStarted] = useState(false);
   const [showLogin, setShowLogin] = useState(false);
-  return <SafeAreaProvider>{showLogin ? <LoginScreen /> : started ? <Reanimated.View entering={FadeIn.duration(400)} style={{ flex: 1 }}><HomeScreen /></Reanimated.View> : <OnboardingScreen onFinish={() => setStarted(true)} onLogin={() => setShowLogin(true)} />}</SafeAreaProvider>;
+  return <SafeAreaProvider>{showLogin ? <LoginScreen onLogin={() => { setShowLogin(false); setStarted(true); }} /> : started ? <Reanimated.View entering={FadeIn.duration(400)} style={{ flex: 1 }}><HomeScreen /></Reanimated.View> : <OnboardingScreen onFinish={() => setStarted(true)} onLogin={() => setShowLogin(true)} />}</SafeAreaProvider>;
 }
 
 const styles = StyleSheet.create({
