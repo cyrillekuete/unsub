@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Image, PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Reanimated, { Easing, Extrapolation, FadeIn, cancelAnimation, interpolate, runOnJS, useAnimatedProps, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurTargetView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DarkTopBlur from './DarkTopBlur';
 import HeaderSvgIcon from './HeaderSvgIcon';
+import TopGlow from './TopGlow';
 import { FONT_FAMILY } from '../theme/typography';
 
 // Every measurement below comes from the 402 x 874 design frame; `s` is the
@@ -290,7 +291,7 @@ export default function CalendarScreen({ subscriptions, scale = 1, renderMark, b
     <View style={styles.screen} {...pan.panHandlers}>
       <BlurTargetView ref={blurTargetRef} style={styles.target}>
         <LinearGradient colors={PAGE_COLORS} locations={PAGE_LOCATIONS} style={StyleSheet.absoluteFill} />
-        <Image source={require('../assets/calendar-top-glow.png')} resizeMode="stretch" style={[styles.glow, { height: 100 * s }]} />
+        <TopGlow scale={s} />
         <Reanimated.ScrollView scrollEnabled={!expanded} bounces={false} overScrollMode="never" showsVerticalScrollIndicator={false}
           scrollEventThrottle={16} onScroll={onScroll} contentContainerStyle={{ flexGrow: 1, paddingTop: contentTop }}>
           <Reanimated.View
@@ -403,7 +404,6 @@ export default function CalendarScreen({ subscriptions, scale = 1, renderMark, b
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   target: { flex: 1 },
-  glow: { position: 'absolute', top: 0, left: 0, right: 0, width: '100%' },
   band: { position: 'absolute', top: 0, left: 0, right: 0 },
   header: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   titleButton: { flexDirection: 'row', alignItems: 'center', flexShrink: 1 },

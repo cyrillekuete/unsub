@@ -23,6 +23,7 @@ import Artwork from './components/Artwork';
 import HeaderSvgIcon from './components/HeaderSvgIcon';
 import CalendarScreen from './components/CalendarScreen';
 import DarkTopBlur from './components/DarkTopBlur';
+import TopGlow from './components/TopGlow';
 import SquircleSurface from './components/SquircleSurface';
 import LoginScreen from './components/LoginScreen';
 
@@ -527,12 +528,13 @@ function HomeScreen() {
   }, [compactHeader, compactHeaderProgress]);
   const goTo = (target) => { setTab(target); setSection(''); };
   if (tab === 'Calendar') return <View style={styles.root}><StatusBar barStyle="light-content" /><CalendarScreen subscriptions={subscriptions} scale={scale} blurTargetRef={scrollBlurTarget} onOpenNotifications={() => goTo('Notifications')} renderMark={(item, size) => <ServiceMark kind={item.mark || item.name.toLowerCase()} size={size} />} /><BottomNavigation tab={tab} onTab={goTo} onAdd={() => setModalVisible(true)} scale={scale} blurTarget={scrollBlurTarget} /><AddSubscriptionModal visible={modalVisible} onClose={() => setModalVisible(false)} onAdd={(item) => setSubscriptions((current) => [item, ...current])} /></View>;
-  if (tab !== 'Home') return <View style={styles.root}><StatusBar barStyle="light-content" /><BlurTargetView ref={scrollBlurTarget} style={styles.placeholderBlurTarget}><LinearGradient colors={['#100b18', '#591be0', '#eee6fa']} locations={[0, 0.68, 1]} style={StyleSheet.absoluteFill} /><SafeAreaView style={styles.safeArea}><PlaceholderPage name={tab} onBack={() => goTo('Home')} /></SafeAreaView></BlurTargetView><BottomNavigation tab={tab} onTab={goTo} onAdd={() => setModalVisible(true)} scale={scale} blurTarget={scrollBlurTarget} /><AddSubscriptionModal visible={modalVisible} onClose={() => setModalVisible(false)} onAdd={(item) => setSubscriptions((current) => [item, ...current])} /></View>;
-  if (section) return <View style={styles.root}><StatusBar barStyle="light-content" /><BlurTargetView ref={scrollBlurTarget} style={styles.placeholderBlurTarget}><LinearGradient colors={['#100b18', '#591be0', '#eee6fa']} locations={[0, 0.68, 1]} style={StyleSheet.absoluteFill} /><SafeAreaView style={styles.safeArea}><PlaceholderPage name={section} onBack={() => setSection('')} /></SafeAreaView></BlurTargetView><BottomNavigation tab={tab} onTab={goTo} onAdd={() => setModalVisible(true)} scale={scale} blurTarget={scrollBlurTarget} /><AddSubscriptionModal visible={modalVisible} onClose={() => setModalVisible(false)} onAdd={(item) => setSubscriptions((current) => [item, ...current])} /></View>;
+  if (tab !== 'Home') return <View style={styles.root}><StatusBar barStyle="light-content" /><BlurTargetView ref={scrollBlurTarget} style={styles.placeholderBlurTarget}><LinearGradient colors={['#100b18', '#591be0', '#eee6fa']} locations={[0, 0.68, 1]} style={StyleSheet.absoluteFill} /><TopGlow scale={scale} /><SafeAreaView style={styles.safeArea}><PlaceholderPage name={tab} onBack={() => goTo('Home')} /></SafeAreaView></BlurTargetView><BottomNavigation tab={tab} onTab={goTo} onAdd={() => setModalVisible(true)} scale={scale} blurTarget={scrollBlurTarget} /><AddSubscriptionModal visible={modalVisible} onClose={() => setModalVisible(false)} onAdd={(item) => setSubscriptions((current) => [item, ...current])} /></View>;
+  if (section) return <View style={styles.root}><StatusBar barStyle="light-content" /><BlurTargetView ref={scrollBlurTarget} style={styles.placeholderBlurTarget}><LinearGradient colors={['#100b18', '#591be0', '#eee6fa']} locations={[0, 0.68, 1]} style={StyleSheet.absoluteFill} /><TopGlow scale={scale} /><SafeAreaView style={styles.safeArea}><PlaceholderPage name={section} onBack={() => setSection('')} /></SafeAreaView></BlurTargetView><BottomNavigation tab={tab} onTab={goTo} onAdd={() => setModalVisible(true)} scale={scale} blurTarget={scrollBlurTarget} /><AddSubscriptionModal visible={modalVisible} onClose={() => setModalVisible(false)} onAdd={(item) => setSubscriptions((current) => [item, ...current])} /></View>;
   return (
     <View style={styles.root}>
       <StatusBar barStyle="light-content" />
       <LinearGradient colors={['#100b18', '#180c27', '#36116f', '#6422eb', '#e8def5']} locations={[0, 0.35, 0.58, 0.8, 1]} style={StyleSheet.absoluteFill} />
+      <TopGlow scale={scale} />
       <View style={styles.homeSafe}>
         <SafeAreaView edges={['top']} style={styles.homeContent}>
         <BlurTargetView ref={scrollBlurTarget} style={styles.homeContent}>
