@@ -179,8 +179,12 @@ export default function CalendarScreen({ subscriptions, scale = 1, renderMark, b
   const selectedDate = new Date(year, month, selectedDay);
 
   // Layout (distances from the top safe-area inset, measured in the design).
-  const headerCenter = insets.top + 8 * s;
-  const contentTop = insets.top + 26 * s;
+  // Never sit closer to the status bar than the design does: on phones with a
+  // short inset (Android, older iPhones) the page is pushed down to the
+  // design's height, with at least 8 points of air under the status bar.
+  const topInset = Math.max(insets.top + 8 * s, 62 * s);
+  const headerCenter = topInset + 8 * s;
+  const contentTop = topInset + 26 * s;
   const bandHeight = headerCenter + 40 * s;
   const rowHeight = 36 * s;
   const weekdayHeight = 17 * s;
