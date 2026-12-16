@@ -38,7 +38,8 @@ export default function Artwork({ width, height, progress }) {
   }));
 
   const itemsStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(intro.value, [0, 0.6], [0, 1], Extrapolation.CLAMP),
+    // Sits behind the per-page hero: half visible on page 1, ~35% on the others.
+    opacity: interpolate(intro.value, [0, 0.6], [0, 1], Extrapolation.CLAMP) * interpolate(p.value, [0, 1, 2], [0.5, 0.35, 0.35], Extrapolation.CLAMP),
     transform: [
       { translateX: interpolate(p.value, [0, 1, 2], [0, -width * 0.05, -width * 0.1], Extrapolation.CLAMP) },
       { translateY: interpolate(intro.value, [0, 1], [48, 0]) + interpolate(float.value, [0, 1], [-5, 5]) + interpolate(p.value, [0, 1, 2], [0, -10, -20], Extrapolation.CLAMP) },

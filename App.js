@@ -18,11 +18,12 @@ import MaskedView from '@react-native-masked-view/masked-view';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurTargetView, BlurView } from 'expo-blur';
 import { easeGradient } from 'react-native-easing-gradient';
-import Reanimated, { Easing, Extrapolation, FadeIn, FadeInDown, FadeOut, cancelAnimation, interpolate, interpolateColor, runOnJS, useAnimatedProps, useAnimatedScrollHandler, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Reanimated, { Easing, Extrapolation, FadeIn, FadeInDown, FadeOut, cancelAnimation, interpolate, interpolateColor, runOnJS, useAnimatedProps, useAnimatedReaction, useAnimatedScrollHandler, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Artwork from './components/Artwork';
 import HeaderSvgIcon from './components/HeaderSvgIcon';
 import CalendarScreen from './components/CalendarScreen';
 import DarkTopBlur from './components/DarkTopBlur';
+import OnboardingHero from './components/OnboardingHero';
 import TopGlow from './components/TopGlow';
 import SquircleSurface from './components/SquircleSurface';
 import LoginScreen from './components/LoginScreen';
@@ -78,9 +79,26 @@ const REF_HEIGHT = 874;
 const DOT_ACTIVE_WIDTH = 24.5;
 const DOT_INACTIVE_WIDTH = 7.9;
 const ENTER_EASING = Easing.out(Easing.cubic);
+const DOT_GAP = 14;
+// The connected track runs behind the dots; its fill ends at the centre of the
+// current (wide) dot, so it follows `progress` with the finger and the CTA.
+const TRACK_WIDTH = (PAGES.length - 1) * DOT_INACTIVE_WIDTH + DOT_ACTIVE_WIDTH + (PAGES.length - 1) * DOT_GAP;
+const TRACK_PAGES = PAGES.map((_, index) => index);
+const TRACK_STOPS = PAGES.map((_, index) => index * (DOT_INACTIVE_WIDTH + DOT_GAP) + DOT_ACTIVE_WIDTH / 2);
 
-function PaginationDot({ index, progress, selected, onPress }) {
+function PaginationDot({ index, progress, selected, onPress, reduceMotion }) {
+  const pop = useSharedValue(1);
+  // A small spring pop when this dot becomes the settled page.
+  useAnimatedReaction(
+    () => Math.abs(progress.value - index) < 0.02,
+    (settled, previous) => {
+      if (reduceMotion || !settled || previous !== false) return;
+      pop.value = withSequence(withSpring(1.15, { damping: 10, stiffness: 260 }), withSpring(1, { damping: 10, stiffness: 260 }));
+    },
+    [reduceMotion],
+  );
   const dotStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: pop.value }],
     width: interpolate(progress.value, [index - 1, index, index + 1], [DOT_INACTIVE_WIDTH, DOT_ACTIVE_WIDTH, DOT_INACTIVE_WIDTH], Extrapolation.CLAMP),
     backgroundColor: interpolateColor(progress.value, [index - 1, index, index + 1], ['#555555', '#ffffff', '#555555']),
   }));
@@ -94,6 +112,21 @@ function PaginationDot({ index, progress, selected, onPress }) {
 
 // Each page's copy is stacked in the same spot and driven by the pager's
 // scroll position, so the text slides and fades in step with the finger.
+function ProgressTrack({ progress }) {
+  const fillStyle = useAnimatedStyle(() => {
+    const end = interpolate(progress.value, TRACK_PAGES, TRACK_STOPS, Extrapolation.CLAMP);
+    const fill = Math.max(end / TRACK_WIDTH, 0.0001);
+    // scaleX grows from the centre, so shift it to keep the left edge fixed.
+    return { transform: [{ translateX: -(TRACK_WIDTH * (1 - fill)) / 2 }, { scaleX: fill }] };
+  });
+  return (
+    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.track}>
+      <View style={styles.trackLine} />
+      <Reanimated.View style={[styles.trackFill, fillStyle]} />
+    </View>
+  );
+}
+
 function PageCopy({ item, index, progress, active }) {
   const titleStyle = useAnimatedStyle(() => {
     const d = progress.value - index;
@@ -184,16 +217,19 @@ function OnboardingScreen({ onFinish, onLogin }) {
     <Reanimated.View style={[styles.root, rootStyle]}>
       <StatusBar barStyle="light-content" />
       <Artwork width={width} height={height} progress={progress} />
+      <OnboardingHero progress={progress} width={width} v={v} reduceMotion={reduceMotion} subscriptions={INITIAL_SUBSCRIPTIONS}
+        renderMark={(item, size) => <ServiceMark kind={item.mark || item.name.toLowerCase()} size={size} />} />
       <Reanimated.ScrollView ref={pagerRef} horizontal pagingEnabled showsHorizontalScrollIndicator={false}
         onScroll={onScroll} onMomentumScrollEnd={onSwipeEnd} scrollEventThrottle={16} style={styles.pager}
         contentContainerStyle={{ width: width * PAGES.length }} accessible={false}>
         {PAGES.map((item) => <View key={item.title} style={{ width, height: Math.min(height, 900) }} />)}
       </Reanimated.ScrollView>
       <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-        <Reanimated.View entering={FadeIn.delay(150).duration(500)} style={[styles.pagination, { top: 140.72 * v }]}
+        <Reanimated.View entering={FadeIn.delay(150).duration(500)} style={[styles.pagination, { top: 140.72 * v, gap: DOT_GAP }]}
           accessibilityRole="tablist" accessibilityLabel="Onboarding pages">
+          <ProgressTrack progress={progress} />
           {PAGES.map((item, index) => (
-            <PaginationDot key={item.title} index={index} progress={progress} selected={page === index} onPress={() => selectPage(index)} />
+            <PaginationDot key={item.title} index={index} progress={progress} selected={page === index} onPress={() => selectPage(index)} reduceMotion={reduceMotion} />
           ))}
         </Reanimated.View>
         <View pointerEvents="none" style={[styles.copy, { top: 165 * v }]}>
@@ -636,6 +672,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#08060c', overflow: 'hidden' }, safeArea: { flex: 1, zIndex: 1 }, pager: { ...StyleSheet.absoluteFillObject },
   calendarSafe: { flex: 1, paddingHorizontal: 16, paddingTop: 3 }, calendarTop: { height: 45, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, calendarMonthButton: { flexDirection: 'row', alignItems: 'center', gap: 9 }, calendarMonth: { fontFamily: FONT_FAMILY, color: '#8b8990', fontSize: 22, fontWeight: '600', letterSpacing: -0.5 }, calendarMonthChevron: { color: '#a7a5ab', fontSize: 23, marginTop: -5 }, calendarTopActions: { flexDirection: 'row', alignItems: 'center', gap: 7 }, calendarTopIcon: { width: 34, height: 36, alignItems: 'center', justifyContent: 'center' }, weekStrip: { height: 78, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', paddingTop: 7, marginBottom: 4 }, weekCell: { flex: 1, alignItems: 'center', gap: 6 }, weekLabel: { fontFamily: FONT_FAMILY, color: '#77747d', fontSize: 12, textTransform: 'uppercase' }, weekDay: { width: 39, height: 48, borderRadius: 7, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(15,3,34,0.7)' }, weekDaySelected: { backgroundColor: '#742cff', shadowColor: '#9c6aff', shadowOpacity: 0.38, shadowRadius: 9, elevation: 5 }, weekDayText: { fontFamily: FONT_FAMILY, color: '#fff', fontSize: 17, fontWeight: '600' }, weekDayTextSelected: { color: '#fff' }, weekDot: { position: 'absolute', bottom: -2, width: 3, height: 3, borderRadius: 2, backgroundColor: '#d1b8ff' }, weekDotSelected: { backgroundColor: '#fff' }, calendarPanel: { flex: 1, minHeight: 0, marginBottom: 92, borderRadius: 10, backgroundColor: '#fff', paddingTop: 28, paddingHorizontal: 16, paddingBottom: 14, overflow: 'hidden' }, calendarPanelHeader: { height: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 7 }, calendarDayTitle: { fontFamily: FONT_FAMILY, color: '#111', fontSize: 22, fontWeight: '700', letterSpacing: -0.5 }, dayControls: { flexDirection: 'row', alignItems: 'center', gap: 7 }, dayArrow: { width: 34, height: 34, borderRadius: 17, borderWidth: 1, borderColor: '#aaa', alignItems: 'center', justifyContent: 'center' }, dayArrowActive: { borderColor: '#742cff', backgroundColor: '#742cff' }, dayArrowText: { fontSize: 26, lineHeight: 30, color: '#555', marginTop: -2 }, dayArrowActiveText: { color: '#fff' }, timelineContent: { paddingTop: 7, paddingBottom: 30 }, timelineCaption: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 17 }, timelineCaptionText: { fontFamily: FONT_FAMILY, color: '#98939e', fontSize: 11, fontWeight: '700', letterSpacing: 1 }, timelineCount: { fontFamily: FONT_FAMILY, color: '#6b31d6', fontSize: 12, fontWeight: '700' }, timelineRow: { minHeight: 85, flexDirection: 'row' }, timelineRail: { width: 19, alignItems: 'center' }, timelineDot: { width: 9, height: 9, marginTop: 21, borderRadius: 5, backgroundColor: '#742cff', zIndex: 1 }, timelineLine: { position: 'absolute', top: 27, bottom: -1, width: 1, backgroundColor: '#dfd3f5' }, subscriptionEvent: { flex: 1, height: 66, borderRadius: 34, backgroundColor: '#eee2ff', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, gap: 10 }, eventLogo: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }, eventCopy: { flex: 1, minWidth: 0 }, eventName: { fontFamily: FONT_FAMILY, color: '#1c1921', fontSize: 15, fontWeight: '600' }, eventDetail: { fontFamily: FONT_FAMILY, color: '#706b77', fontSize: 12, marginTop: 3 }, eventCost: { alignItems: 'flex-end' }, eventAmount: { fontFamily: FONT_FAMILY, color: '#25202c', fontSize: 15, fontWeight: '700' }, eventCadence: { fontFamily: FONT_FAMILY, color: '#706b77', fontSize: 10, marginTop: 3 }, calendarEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 22, paddingBottom: 50 }, emptyCalendarIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: '#f3ecfc', alignItems: 'center', justifyContent: 'center', marginBottom: 15 }, emptyCalendarTitle: { fontFamily: FONT_FAMILY, color: '#24212a', fontSize: 18, fontWeight: '600' }, emptyCalendarCopy: { fontFamily: FONT_FAMILY, color: '#77717f', fontSize: 13, lineHeight: 19, textAlign: 'center', marginTop: 7 }, calendarAdd: { position: 'absolute', bottom: 12, alignSelf: 'center', width: 48, height: 48, borderRadius: 24, borderWidth: 2, borderColor: '#4c45a1', backgroundColor: '#742cff', alignItems: 'center', justifyContent: 'center' },
   pagination: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3.9, transform: [{ translateX: -2.2 }] }, dot: { height: 7.9, borderRadius: 3.95 },
+  track: { position: 'absolute', left: '50%', marginLeft: -TRACK_WIDTH / 2, width: TRACK_WIDTH, top: 2.95, height: 2 }, trackLine: { ...StyleSheet.absoluteFillObject, borderRadius: 1, backgroundColor: 'rgba(255,255,255,0.18)' }, trackFill: { position: 'absolute', left: 0, top: 0, width: TRACK_WIDTH, height: 2, borderRadius: 1, backgroundColor: '#9c6aff' },
   copy: { position: 'absolute', left: 20, right: 20, height: 122 }, copyBlock: { position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center' }, title: { fontFamily: FONT_FAMILY, width: '100%', color: '#fff', textAlign: 'center', fontWeight: '700', fontSize: 32, lineHeight: 41.6, letterSpacing: 0 }, subtitle: { fontFamily: FONT_FAMILY, color: 'rgba(255,255,255,0.82)', textAlign: 'center', fontSize: 16, lineHeight: 21, letterSpacing: 0, marginTop: 15.9, fontWeight: '300' }, actions: { position: 'absolute', left: 20, right: 20, gap: 16.7 }, cta: { width: '100%', height: 52.5 }, ctaSurface: { width: '100%', height: '100%', borderRadius: 20, backgroundColor: '#fff', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 16, paddingRight: 6 }, pressed: { opacity: 0.84, transform: [{ scale: 0.99 }] }, ctaText: { fontFamily: FONT_FAMILY, color: '#000', fontSize: 16, fontWeight: '400', letterSpacing: 0 }, chevron: { width: 7, height: 12 }, chevronBar: { position: 'absolute', width: 8.15, height: 1.8, borderRadius: 0.9, backgroundColor: '#000' }, chevronTop: { left: -0.9, top: 2.4, transform: [{ rotate: '41.5deg' }] }, chevronBottom: { left: -0.9, top: 7.8, transform: [{ rotate: '-41.5deg' }] }, loginButton: { alignItems: 'center', justifyContent: 'center' }, loginText: { fontFamily: FONT_FAMILY, color: 'rgba(255,255,255,0.8)', fontSize: 16, lineHeight: 21, letterSpacing: 0 }, loginStrong: { color: '#fff', fontWeight: '500' }, notice: { fontFamily: FONT_FAMILY, position: 'absolute', left: 0, right: 0, bottom: -26, textAlign: 'center', color: '#fff', fontSize: 13 },
   homeSafe: { flex: 1 }, homeContent: { flex: 1 }, homeScroll: { gap: 16 }, homeHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', paddingHorizontal: 2, marginBottom: 2 }, todayTitle: { fontFamily: FONT_FAMILY, color: '#fff', fontWeight: '700', letterSpacing: -1.2 }, dateTitle: { fontFamily: FONT_FAMILY, color: '#88868d', fontWeight: '600', marginTop: 10, letterSpacing: -0.9 }, headerActions: { flexDirection: 'row', gap: 12, paddingTop: 5 }, compactHomeHeader: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 2, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: 'transparent' }, compactHeaderBlur: { position: 'absolute', left: 0, right: 0 }, webTopBlurMask: { maskImage: 'linear-gradient(to bottom, black 0%, black 52%, transparent 100%)', WebkitMaskImage: 'linear-gradient(to bottom, black 0%, black 52%, transparent 100%)' }, webBottomBlurMask: { maskImage: 'linear-gradient(to top, black 0%, black 50%, transparent 100%)', WebkitMaskImage: 'linear-gradient(to top, black 0%, black 50%, transparent 100%)' }, placeholderBlurTarget: { flex: 1 }, compactDateTitle: { fontFamily: FONT_FAMILY, color: '#fff', fontWeight: '600', flexShrink: 1, letterSpacing: -0.4 }, compactHeaderActions: { flexDirection: 'row', alignItems: 'center', gap: 8 }, headerIconButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   summaryOuter: { backgroundColor: 'rgba(48,48,48,0.2)', borderRadius: 28, padding: 16, paddingTop: 16, gap: 12, overflow: 'hidden' }, summaryBlur: { ...StyleSheet.absoluteFillObject, borderRadius: 28 }, sectionHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }, summaryTitle: { fontFamily: FONT_FAMILY, color: '#fff', fontSize: 21, fontWeight: '600', letterSpacing: -0.5, flexShrink: 1 }, circleButton: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#fafafa', alignItems: 'center', justifyContent: 'center' }, diagonalArrow: { color: '#171717', fontSize: 28 }, summaryInner: { padding: 10, borderRadius: 18, borderWidth: 1, borderColor: '#ddd', backgroundColor: '#f8f8f8' }, summaryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 }, summaryTile: { flexGrow: 1, flexBasis: '30%', minWidth: '30%', height: 83, borderRadius: 16, padding: 9, justifyContent: 'space-between' }, summaryWide: { flexGrow: 2, flexBasis: '58%' }, summaryTop: { height: 71 }, tileBrand: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 }, tileName: { fontFamily: FONT_FAMILY, fontWeight: '500', flexShrink: 1, letterSpacing: -0.4 }, tileBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4 }, tileAmount: { fontFamily: FONT_FAMILY, fontWeight: '500', letterSpacing: -0.8 }, sharePill: { fontFamily: FONT_FAMILY, color: '#222', backgroundColor: 'rgba(0,0,0,0.09)', paddingHorizontal: 9, paddingVertical: 4, borderRadius: 20, fontSize: 14 },
