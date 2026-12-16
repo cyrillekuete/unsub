@@ -102,12 +102,14 @@ function withTimes(items) {
   });
 }
 
-function SelectedDay({ size, children }) {
+function SelectedDay({ scale, children }) {
   return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', borderWidth: 1, borderColor: '#503288' }}>
+    <View style={{ width: 34.5 * scale, height: 42 * scale, borderRadius: 10 * scale, overflow: 'hidden', borderWidth: 1, borderColor: '#34234f' }}>
       <LinearGradient
-        colors={['#8e7ead', '#7a679f', '#4c2f83', '#36196d', '#36196d', '#4b307d', '#634d8e', '#816ea5']}
-        locations={[0, 0.1, 0.22, 0.35, 0.65, 0.8, 0.9, 1]}
+        colors={['#4a1e99', '#2a1266', '#090017', '#090017', '#1c1830']}
+        locations={[0, 0.18, 0.45, 0.8, 1]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
         style={StyleSheet.absoluteFill}
       />
       <View style={styles.selectedDayContent}>{children}</View>
@@ -115,14 +117,14 @@ function SelectedDay({ size, children }) {
   );
 }
 
-function DayCell({ date, inMonth, selected, hasRenewal, rowHeight, scale, onPress }) {
+function DayCell({ date, inMonth, muted, selected, hasRenewal, rowHeight, scale, onPress }) {
   const label = `${WEEKDAYS_LONG[date.getDay()]} ${date.getDate()} ${MONTHS[date.getMonth()]}${hasRenewal ? ', has renewals' : ''}`;
-  const text = [styles.dayText, { fontSize: 20 * scale }, !inMonth && styles.dayTextOutside, selected && styles.dayTextSelected];
+  const text = [styles.dayText, { fontSize: 20 * scale }, muted && styles.dayTextOutside, selected && styles.dayTextSelected];
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected }} onPress={onPress}
       style={{ width: 44 * scale, height: rowHeight, alignItems: 'center', justifyContent: 'center' }}>
       {selected
-        ? <SelectedDay size={35 * scale}><Text style={text}>{date.getDate()}</Text></SelectedDay>
+        ? <SelectedDay scale={scale}><Text style={text}>{date.getDate()}</Text></SelectedDay>
         : <Text style={text}>{date.getDate()}</Text>}
       {hasRenewal && <View style={[styles.renewalDot, { bottom: 1 * scale }, selected && styles.renewalDotSelected]} />}
     </Pressable>
@@ -135,7 +137,7 @@ function Chevron({ direction, color, size }) {
     <View style={{
       width: size, height: size, transform: [{ translateX: (right ? -1 : 1) * size * 0.2 }, { rotate: '45deg' }],
       borderColor: color, borderWidth: 0,
-      ...(right ? { borderTopWidth: 1.6, borderRightWidth: 1.6 } : { borderBottomWidth: 1.6, borderLeftWidth: 1.6 }),
+      ...(right ? { borderTopWidth: 1.3, borderRightWidth: 1.3 } : { borderBottomWidth: 1.3, borderLeftWidth: 1.3 }),
     }} />
   );
 }
@@ -195,6 +197,7 @@ export default function CalendarScreen({ subscriptions, scale = 1, renderMark, b
   const leading = mondayOffset(monthStart);
   const rows = Math.ceil((leading + daysInMonth(year, month)) / 7);
   const gridStart = addDays(monthStart, -leading);
+  const monthEnd = new Date(year, month, daysInMonth(year, month));
   const fullHeight = weekdayHeight + rows * rowHeight + pillsGap + pillHeight;
 
   // 0 = calendar hidden, 1 = fully revealed. Driven by the pull gesture.
@@ -284,7 +287,7 @@ export default function CalendarScreen({ subscriptions, scale = 1, renderMark, b
   const revealPill = useCallback((index, animated) => {
     const x = pillX.current[index];
     if (x == null) return;
-    pillsRef.current?.scrollTo({ x: Math.max(0, x - 16 * s), animated });
+    pillsRef.current?.scrollTo({ x: Math.max(0, x - 5 * s), animated });
   }, [s]);
   useEffect(() => { revealPill(monthIndex, pillsPlaced.current); }, [monthIndex, revealPill]);
 
@@ -316,11 +319,13 @@ export default function CalendarScreen({ subscriptions, scale = 1, renderMark, b
                   <View key={row} style={styles.weekRow}>
                     {cells.slice(row * 7, row * 7 + 7).map((date) => {
                       const inMonth = date.getMonth() === month;
+                      const muted = date.getTime() > monthEnd.getTime();
                       return (
                         <DayCell
                           key={date.getTime()}
                           date={date}
                           inMonth={inMonth}
+                          muted={muted}
                           selected={inMonth && date.getDate() === selectedDay}
                           hasRenewal={inMonth && !!renewals[date.getDate()]}
                           rowHeight={rowHeight}
@@ -334,7 +339,7 @@ export default function CalendarScreen({ subscriptions, scale = 1, renderMark, b
               </Reanimated.View>
               <ScrollView ref={pillsRef} horizontal showsHorizontalScrollIndicator={false}
                 style={{ flexGrow: 0, marginTop: pillsGap, height: pillHeight }}
-                contentContainerStyle={{ paddingHorizontal: 16 * s, gap: 6 * s }}>
+                contentContainerStyle={{ paddingHorizontal: 5 * s, gap: 5.5 * s }}>
                 {months.map((item, index) => {
                   const active = index === monthIndex;
                   return (
@@ -345,8 +350,15 @@ export default function CalendarScreen({ subscriptions, scale = 1, renderMark, b
                         if (index === monthIndexRef.current && !pillsPlaced.current) { pillsPlaced.current = true; revealPill(index, false); }
                       }}
                       onPress={() => selectMonth(index)}
-                      style={[styles.pill2, { width: 76.5 * s, height: pillHeight, borderRadius: 6 * s }, active && styles.pill2Active]}>
-                      <Text style={[styles.pill2Text, { fontSize: 15 * s }, active && styles.pill2TextActive]}>{monthLabel(item)}</Text>
+                      style={[styles.pill2, { width: (active ? 79.5 : 77) * s, height: pillHeight, borderRadius: 8 * s, marginRight: active ? 8 * s : 0 }, active && styles.pill2Active]}>
+                      <LinearGradient
+                        colors={active ? ['#4e21a0', '#331768', '#3a1c72', '#5525af'] : ['#120f18', '#191224']}
+                        locations={active ? [0, 0.25, 0.6, 1] : [0, 1]}
+                        start={active ? { x: 0, y: 0 } : { x: 0.5, y: 0 }}
+                        end={active ? { x: 1, y: 1 } : { x: 0.5, y: 1 }}
+                        style={StyleSheet.absoluteFill}
+                      />
+                      <Text style={[styles.pill2Text, { fontSize: 15 * s }]}>{monthLabel(item)}</Text>
                     </Pressable>
                   );
                 })}
@@ -364,12 +376,12 @@ export default function CalendarScreen({ subscriptions, scale = 1, renderMark, b
               </View>
               <View style={[styles.dayControls, { gap: 8 * s }]}>
                 <Pressable accessibilityRole="button" accessibilityLabel="Previous day" onPress={() => selectDate(addDays(selectedDate, -1))}
-                  style={[styles.dayButton, styles.dayButtonOutline, { width: 32 * s, height: 32 * s, borderRadius: 16 * s }]}>
-                  <Chevron direction="left" color="#0b0b0b" size={7 * s} />
+                  style={[styles.dayButton, { width: 33 * s, height: 33 * s, borderRadius: 9 * s }]}>
+                  <Chevron direction="left" color="rgba(255,255,255,0.92)" size={6.5 * s} />
                 </Pressable>
                 <Pressable accessibilityRole="button" accessibilityLabel="Next day" onPress={() => selectDate(addDays(selectedDate, 1))}
-                  style={[styles.dayButton, { width: 32 * s, height: 32 * s, borderRadius: 16 * s, backgroundColor: PURPLE }]}>
-                  <Chevron direction="right" color="#ffffff" size={7 * s} />
+                  style={[styles.dayButton, { width: 33 * s, height: 33 * s, borderRadius: 9 * s }]}>
+                  <Chevron direction="right" color="rgba(255,255,255,0.92)" size={6.5 * s} />
                 </Pressable>
               </View>
             </View>
@@ -390,15 +402,15 @@ export default function CalendarScreen({ subscriptions, scale = 1, renderMark, b
       <View style={[styles.header, { top: headerCenter - 16 * s, height: 32 * s, paddingHorizontal: 16 * s }]}>
         <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
           accessibilityLabel={`${headerDate}, ${expanded ? 'hide' : 'show'} calendar`}
-          onPress={() => setExpandedTo(!expandedRef.current)} style={styles.titleButton}>
+          onPress={() => setExpandedTo(!expandedRef.current)} hitSlop={{ top: 10, bottom: 10, left: 6, right: 12 }} style={styles.titleButton}>
           <Text numberOfLines={1} style={[styles.headerTitle, { fontSize: 25 * s }]}>{headerDate}</Text>
-          <View style={{ marginLeft: 7 * s }}>
+          <View pointerEvents="none" style={{ marginLeft: 7 * s }}>
             <HeaderSvgIcon source={require('../assets/caret-down.svg')} size={24 * s} />
           </View>
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="Notifications" onPress={onOpenNotifications}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={styles.headerIcon}>
-          <HeaderSvgIcon source={require('../assets/notification-square.svg')} size={24 * s} />
+          <View pointerEvents="none"><HeaderSvgIcon source={require('../assets/notification-square.svg')} size={24 * s} /></View>
         </Pressable>
       </View>
     </View>
@@ -424,18 +436,16 @@ const styles = StyleSheet.create({
   selectedDayContent: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   renewalDot: { position: 'absolute', width: 3.5, height: 3.5, borderRadius: 2, backgroundColor: '#d2b9ff' },
   renewalDotSelected: { backgroundColor: '#ffffff' },
-  pill2: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#bebebe' },
-  pill2Active: { backgroundColor: PURPLE },
-  pill2Text: { fontFamily: FONT_FAMILY, color: '#000000', fontWeight: '700' },
-  pill2TextActive: { color: '#ffffff' },
+  pill2: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  pill2Active: { borderWidth: 1, borderColor: 'rgba(150,110,235,0.55)' },
+  pill2Text: { fontFamily: FONT_FAMILY, color: '#ffffff', fontWeight: '700' },
   handle: { alignSelf: 'center', width: 60, height: 5, borderRadius: 3, backgroundColor: '#ffffff' },
   card: { flexGrow: 1, backgroundColor: '#ffffff' },
   cardHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
   cardTitle: { fontFamily: FONT_FAMILY, color: '#0b0b0b', fontWeight: '700', letterSpacing: -0.5 },
   cardSubtitle: { fontFamily: FONT_FAMILY, color: '#1a1a1c', fontWeight: '400' },
   dayControls: { flexDirection: 'row' },
-  dayButton: { alignItems: 'center', justifyContent: 'center' },
-  dayButtonOutline: { borderWidth: 1, borderColor: '#5b5b5b', backgroundColor: '#ffffff' },
+  dayButton: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#7934f5' },
   empty: { fontFamily: FONT_FAMILY, color: '#88868d', paddingVertical: 8 },
   rowLine: { position: 'absolute', top: 0, right: 0, height: 1, backgroundColor: '#bcbcbc' },
   timeBlock: { position: 'absolute', left: 0, alignItems: 'flex-end' },
